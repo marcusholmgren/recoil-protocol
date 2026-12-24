@@ -1,6 +1,5 @@
 //! Axial hex coordinates.
-//!
-//! TODO(milestone 2): directions, neighbors, lines and line of sight.
+
 use std::ops::{Add, Neg};
 
 /// Axial hex coordinate (q, r) with implicit s = -q - r.
@@ -82,7 +81,7 @@ impl Neg for Hex {
     }
 }
 
-/// The 6 axial directions in clockwise order (pointy-top hexes).
+/// The 6 axial directions in counterclockwise order (pointy-top hexes, `r` pointing down).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HexDir {
     East = 0,
@@ -125,15 +124,35 @@ impl HexDir {
         }
     }
 
-    /// Deterministic 60-degree clockwise bounce used by Prism laser reflections on walls.
+    /// Turns 60° clockwise on screen. Prism lasers bend this way when they hit a wall.
     pub const fn reflect_clockwise(self) -> Self {
         match self {
-            Self::East => Self::SouthWest,
-            Self::NorthEast => Self::West,
-            Self::NorthWest => Self::SouthEast,
-            Self::West => Self::NorthEast,
-            Self::SouthWest => Self::East,
-            Self::SouthEast => Self::NorthWest,
+            Self::East => Self::SouthEast,
+            Self::SouthEast => Self::SouthWest,
+            Self::SouthWest => Self::West,
+            Self::West => Self::NorthWest,
+            Self::NorthWest => Self::NorthEast,
+            Self::NorthEast => Self::East,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reflecting_clockwise_cycles_through_all_six_directions() {
+        for start in HexDir::ALL {
+            let mut dir = start;
+            for step in 1..=6 {
+                let next = dir.reflect_clockwise();
+                assert_ne!(next, dir.opposite(), "bounced straight back");
+                // Neighboring directions are exactly one 60° step apart.
+                assert_eq!(dir.unit().distance(next.unit()), 1);
+                dir = next;
+                assert_eq!(dir == start, step == 6);
+            }
         }
     }
 }

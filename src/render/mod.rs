@@ -5,17 +5,25 @@ mod board_view;
 mod mech_view;
 mod preview;
 
-use bevy::{camera::ScalingMode, prelude::*, window::PrimaryWindow};
+use bevy::{
+    camera::ScalingMode,
+    picking::{hover::HoverMap, pointer::PointerId},
+    prelude::*,
+    window::PrimaryWindow,
+};
 
 use crate::state::Match;
-use board_view::{HEX_RADIUS, HoveredHex, SelectedHex, world_to_hex};
+pub use board_view::HoveredHex;
+use board_view::{HEX_RADIUS, world_to_hex};
+pub use mech_view::team_color;
 
-/// World area that is always visible, whatever the window's shape: the board plus a margin.
-const VIEW_SIZE: Vec2 = Vec2::new(17.5 * HEX_RADIUS, 16.0 * HEX_RADIUS);
+/// World area that is always visible, whatever the window's shape: the board plus
+/// room for the HUD bars above and below it.
+const VIEW_SIZE: Vec2 = Vec2::new(17.5 * HEX_RADIUS, 18.0 * HEX_RADIUS);
 
-/// Systems that update [`HoveredHex`] and [`SelectedHex`]. Run after this to read fresh values.
+/// Updates [`HoveredHex`]. Run after this to read a fresh value.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-struct Picking;
+pub struct Picking;
 
 pub struct RenderPlugin;
 
@@ -28,13 +36,7 @@ impl Plugin for RenderPlugin {
             animator::AnimatorPlugin,
         ))
         .add_systems(Startup, spawn_camera)
-        // TODO(milestone 4): only accept clicks in `PlanningP1` and `PlanningP2`.
-        .add_systems(
-            Update,
-            (update_hovered_hex, select_clicked_hex)
-                .chain()
-                .in_set(Picking),
-        );
+        .add_systems(Update, update_hovered_hex.in_set(Picking));
     }
 }
 
@@ -51,13 +53,19 @@ fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-/// Tracks the board hex under the cursor, or `None` when it is off the board.
+/// Tracks the board hex under the cursor, or `None` when it is off the board or over the UI.
 fn update_hovered_hex(
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     camera: Option<Single<(&Camera, &GlobalTransform), With<Camera2d>>>,
     current_match: Res<Match>,
+    hover_map: Res<HoverMap>,
+    ui_nodes: Query<(), With<Node>>,
     mut hovered: ResMut<HoveredHex>,
 ) {
+    let over_ui = hover_map
+        .get(&PointerId::Mouse)
+        .is_some_and(|hits| hits.keys().any(|&entity| ui_nodes.contains(entity)));
+
     let hex = window
         .zip(camera)
         .and_then(|(window, camera)| {
@@ -66,22 +74,7 @@ fn update_hovered_hex(
             camera.viewport_to_world_2d(transform, cursor).ok()
         })
         .map(|world| world_to_hex(world, HEX_RADIUS))
-        .filter(|hex| current_match.board.in_bounds(*hex));
+        .filter(|hex| !over_ui && current_match.board.in_bounds(*hex));
 
     hovered.set_if_neq(HoveredHex(hex));
-}
-
-/// Selects the hovered hex on left click. Clicking off the board clears the selection.
-fn select_clicked_hex(
-    buttons: Res<ButtonInput<MouseButton>>,
-    hovered: Res<HoveredHex>,
-    mut selected: ResMut<SelectedHex>,
-) {
-    if !buttons.just_pressed(MouseButton::Left) {
-        return;
-    }
-    selected.0 = hovered.0;
-    if let Some(hex) = selected.0 {
-        info!("selected hex ({}, {})", hex.q, hex.r);
-    }
 }

@@ -1,6 +1,4 @@
 //! Orders queued during the planning phases.
-//!
-//! TODO(milestone 2): validate orders against the board and the mechs.
 
 use std::collections::BTreeMap;
 

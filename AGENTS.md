@@ -7,7 +7,7 @@ Players command a squad of 3 mechs on a 9×9 hexagonal grid with destructible wa
 
 ## 2. Tech Stack & Hard Constraints
 - **Language:** Rust (2021/2024 edition).
-- **Engine:** Bevy (latest stable `0.15` or `0.16`).
+- **Engine:** Bevy `0.20`.
 - **WASM Build Tool:** `trunk` (`trunk serve` for dev, `trunk build --release` for production).
 - **NO External Physics Engine:** Do NOT add `avian2d`, `rapier2d`, or similar crates. All movement, collisions, knockback, and raycasting are deterministic and grid-based.
 - **NO External Assets (MVP):** Do NOT load PNGs, SVGs, or audio files. Render everything procedurally using Bevy's `Mesh2d`, `ColorMaterial`, `Gizmos`, and `bevy_ui`.
@@ -29,6 +29,7 @@ recoil-protocol/
 └── src/
     ├── main.rs              # Bevy App setup, plugin registration, window/canvas config
     ├── state.rs             # Top-level GameState enum & turn resources
+    ├── planning.rs          # Board clicks → queued orders during the planning phases
     ├── sim/                 # PURE RUST / HEADLESS SIMULATION (Zero rendering deps)
     │   ├── mod.rs
     │   ├── hex.rs           # Axial hex coordinates (q, r), distance, neighbors, line-of-sight

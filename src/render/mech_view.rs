@@ -8,7 +8,7 @@ use bevy::{
 
 use super::board_view::{HEX_RADIUS, hex_to_world};
 use crate::{
-    sim::{HexDir, Mech, MechId, MechType, Team},
+    sim::{HexDir, MechId, MechType, Team},
     state::Match,
 };
 
@@ -35,7 +35,7 @@ impl Plugin for MechViewPlugin {
 #[derive(Component)]
 struct MechView(MechId);
 
-/// The part that turns to face [`Mech::facing`].
+/// The part that turns to face the mech's `facing`.
 #[derive(Component)]
 struct MechHull(MechId);
 
@@ -45,7 +45,7 @@ struct HpPip {
     index: i32,
 }
 
-fn team_color(team: Team) -> Color {
+pub fn team_color(team: Team) -> Color {
     match team {
         Team::Cyan => Color::srgb(0.10, 0.85, 0.95),
         Team::Amber => Color::srgb(1.0, 0.72, 0.10),
@@ -122,10 +122,6 @@ fn facing_rotation(facing: HexDir) -> Quat {
     Quat::from_rotation_z(hex_to_world(facing.unit(), 1.0).to_angle())
 }
 
-fn find_mech(current_match: &Match, id: MechId) -> Option<&Mech> {
-    current_match.mechs.iter().find(|mech| mech.id == id)
-}
-
 /// Spawns the mech entities. [`sync_mechs`] places them and fills in their HP.
 fn spawn_mechs(
     mut commands: Commands,
@@ -185,7 +181,7 @@ fn sync_mechs(
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     for (view, mut transform, mut visibility) in &mut roots {
-        let mech = find_mech(&current_match, view.0).filter(|mech| mech.is_alive());
+        let mech = current_match.mech(view.0).filter(|mech| mech.is_alive());
         *visibility = if mech.is_some() {
             Visibility::Inherited
         } else {
@@ -196,12 +192,12 @@ fn sync_mechs(
         }
     }
     for (hull, mut transform) in &mut hulls {
-        if let Some(mech) = find_mech(&current_match, hull.0) {
+        if let Some(mech) = current_match.mech(hull.0) {
             transform.rotation = facing_rotation(mech.facing);
         }
     }
     for (pip, material) in &pips {
-        if let Some(mech) = find_mech(&current_match, pip.mech)
+        if let Some(mech) = current_match.mech(pip.mech)
             && let Some(mut material) = materials.get_mut(&material.0)
         {
             material.color = if pip.index < mech.hp {

@@ -22,6 +22,6 @@ pub struct SimPlugin;
 
 impl Plugin for SimPlugin {
     fn build(&self, _app: &mut App) {
-        // TODO(milestone 4): insert the match state and run `resolver::resolve_turn`.
+        // TODO(milestone 5): run `resolver::resolve_turn`.
     }
 }

@@ -13,7 +13,7 @@ Vi bygger ett ambitiöst 2D-taktikspel i Rust med Bevy som ska köras smidigt i 
 
 #### A. Spelmotor & Byggkedja (WASM-first)
 
-* **Motor:** Bevy (senaste stabila 0.15/0.16-versionen) med standardfunktioner anpassade för WebGL2/WebGPU i webbläsaren.
+* **Motor:** Bevy 0.20 med standardfunktioner anpassade för WebGL2/WebGPU i webbläsaren.
 * **Byggverktyg:** `Trunk` för lokal utveckling (`trunk serve`) och produktionsbygge till statiska filer (`dist/`), enkelt att hosta på t.ex. GitHub Pages.
 * **Inga externa bild- eller ljudfiler i MVP:** All grafik byggs procedurgenererat med Bevys inbyggda `Mesh2d`, `ColorMaterial` och `Gizmos` (för siktlinjer, räckvidd och rekylpilar). Det ger krispig vektorgrafik, minimal WASM-storlek och noll asset-loading-buggar.
 

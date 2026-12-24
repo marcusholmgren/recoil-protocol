@@ -16,28 +16,22 @@ pub const HEX_RADIUS: f32 = 40.0;
 const TILE_INSET: f32 = 2.0;
 
 const HOVER_COLOR: Color = Color::srgb(0.95, 0.98, 1.0);
-const SELECTED_COLOR: Color = Color::srgb(0.35, 1.0, 0.55);
 
 /// The board hex under the cursor.
 #[derive(Resource, Debug, Default, PartialEq, Eq)]
 pub struct HoveredHex(pub Option<Hex>);
-
-/// The board hex that was last clicked.
-#[derive(Resource, Debug, Default, PartialEq, Eq)]
-pub struct SelectedHex(pub Option<Hex>);
 
 pub struct BoardViewPlugin;
 
 impl Plugin for BoardViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HoveredHex>()
-            .init_resource::<SelectedHex>()
             .add_systems(Startup, spawn_tiles)
             .add_systems(
                 Update,
                 (
                     sync_tiles.run_if(resource_changed::<Match>),
-                    draw_outlines.after(Picking),
+                    draw_hover_outline.after(Picking),
                 ),
             );
     }
@@ -180,20 +174,16 @@ fn sync_tiles(
     }
 }
 
-fn draw_outlines(hovered: Res<HoveredHex>, selected: Res<SelectedHex>, mut gizmos: Gizmos) {
-    let mut outline = |hex: Hex, radius: f32, color: Color| {
-        let center = hex_to_world(hex, HEX_RADIUS);
-        let corners = hex_corners(radius).map(|corner| center + corner);
-        gizmos.linestrip_2d(corners.into_iter().chain([corners[0]]), color);
-    };
-
-    // The selection sits inside the hover outline so both stay visible on one hex.
-    if let Some(hex) = selected.0 {
-        outline(hex, HEX_RADIUS - 4.0, SELECTED_COLOR);
-    }
+fn draw_hover_outline(hovered: Res<HoveredHex>, mut gizmos: Gizmos) {
     if let Some(hex) = hovered.0 {
-        outline(hex, HEX_RADIUS, HOVER_COLOR);
+        draw_hex_outline(&mut gizmos, hex, HEX_RADIUS, HOVER_COLOR);
     }
+}
+
+pub fn draw_hex_outline(gizmos: &mut Gizmos, hex: Hex, radius: f32, color: Color) {
+    let center = hex_to_world(hex, HEX_RADIUS);
+    let corners = hex_corners(radius).map(|corner| center + corner);
+    gizmos.linestrip_2d(corners.into_iter().chain([corners[0]]), color);
 }
 
 #[cfg(test)]

@@ -55,6 +55,99 @@ pub enum SimEvent {
     },
 }
 
+/// Hexes a Breacher shot reaches.
+const BREACHER_RANGE: usize = 2;
+/// Upper bound on Prism beam steps, so a reflected beam always ends.
+const PRISM_MAX_STEPS: usize = 16;
+
+/// Whether a mech at `from` may be ordered to move to `to`.
+/// Occupied hexes are allowed: the occupant may leave, otherwise the mover bumps.
+pub fn is_valid_move(board: &HexBoard, from: Hex, to: Hex) -> bool {
+    from.distance(to) == 1 && matches!(board.get_tile(to), Some(TileType::Floor | TileType::Pit))
+}
+
+/// The mechs as they would stand after `orders` move them, if nothing gets in the way.
+/// Lets the planner preview shots without knowing the opponent's orders.
+pub fn project_moves(board: &HexBoard, mechs: &[Mech], orders: &TurnOrders) -> Vec<Mech> {
+    let mut projected = mechs.to_vec();
+    for mech in projected.iter_mut().filter(|m| m.is_alive()) {
+        if let Some(to) = orders.get(mech.id).move_to
+            && is_valid_move(board, mech.pos, to)
+        {
+            mech.pos = to;
+            if board.get_tile(to) == Some(TileType::Pit) {
+                mech.hp = 0;
+            }
+        }
+    }
+    projected
+}
+
+/// The hexes a shot passes through, excluding `start` and ending with whatever stops it.
+/// Turn resolution and the planning preview both use this, so they always agree.
+pub fn trace_beam(
+    board: &HexBoard,
+    mechs: &[Mech],
+    mech_type: MechType,
+    start: Hex,
+    dir: HexDir,
+) -> Vec<Hex> {
+    match mech_type {
+        MechType::RailStrider => trace_shot(board, mechs, start, dir, usize::MAX),
+        MechType::Breacher => trace_shot(board, mechs, start, dir, BREACHER_RANGE),
+        MechType::Prism => trace_prism(board, start, dir),
+    }
+}
+
+/// A straight shot that stops at the first mech, wall or fuel cell.
+fn trace_shot(board: &HexBoard, mechs: &[Mech], start: Hex, dir: HexDir, range: usize) -> Vec<Hex> {
+    let mut path = Vec::new();
+    let mut cursor = start;
+
+    while path.len() < range {
+        cursor = cursor.neighbor(dir);
+        let Some(tile) = board.get_tile(cursor) else {
+            break;
+        };
+        path.push(cursor);
+
+        let passable = matches!(tile, TileType::Floor | TileType::Pit);
+        if !passable || find_alive_at(mechs, cursor).is_some() {
+            break;
+        }
+    }
+    path
+}
+
+/// A laser that pierces mechs and reflects off the first wall it meets.
+/// That wall is not part of the path: the beam turns in the hex before it.
+fn trace_prism(board: &HexBoard, start: Hex, initial_dir: HexDir) -> Vec<Hex> {
+    let mut path = Vec::new();
+    let mut cursor = start;
+    let mut dir = initial_dir;
+    let mut reflected = false;
+
+    for _ in 0..PRISM_MAX_STEPS {
+        let next = cursor.neighbor(dir);
+        match board.get_tile(next) {
+            None => break,
+            Some(TileType::Wall | TileType::CrackedWall) if !reflected => {
+                reflected = true;
+                dir = dir.reflect_clockwise();
+            }
+            Some(TileType::Wall | TileType::CrackedWall | TileType::FuelCell) => {
+                path.push(next);
+                break;
+            }
+            Some(TileType::Floor | TileType::Pit) => {
+                path.push(next);
+                cursor = next;
+            }
+        }
+    }
+    path
+}
+
 /// Resolves one full turn deterministically and returns the ordered event log for animation.
 pub fn resolve_turn(
     board: &mut HexBoard,
@@ -151,13 +244,7 @@ fn resolve_movement(
     for m in mechs.iter().filter(|m| m.is_alive()) {
         current.insert(m.id, m.pos);
         let raw_target = orders.get(m.id).move_to.unwrap_or(m.pos);
-        let valid = raw_target != m.pos
-            && m.pos.distance(raw_target) == 1
-            && board.in_bounds(raw_target)
-            && matches!(
-                board.get_tile(raw_target),
-                Some(TileType::Floor | TileType::Pit)
-            );
+        let valid = is_valid_move(board, m.pos, raw_target);
         desired.insert(m.id, if valid { raw_target } else { m.pos });
     }
 
@@ -229,84 +316,27 @@ fn resolve_rail_strider(
     events: &mut Vec<SimEvent>,
     fuel_queue: &mut VecDeque<Hex>,
 ) {
-    let mut path = Vec::new();
-    let mut cursor = start;
-
-    loop {
-        cursor = cursor.neighbor(dir);
-        if !board.in_bounds(cursor) {
-            break;
-        }
-        path.push(cursor);
-
-        if let Some(target_idx) = find_alive_at(mechs, cursor) {
-            let target_id = mechs[target_idx].id;
-            events.push(SimEvent::BeamFired {
-                shooter: shooter_id,
-                mech_type: MechType::RailStrider,
-                path,
-            });
-            apply_damage(&mut mechs[target_idx], 2, false, events);
-            push_mech(board, mechs, target_id, dir, 1, events, fuel_queue);
-            // Recoil pushes shooter 1 hex opposite
-            push_mech(
-                board,
-                mechs,
-                shooter_id,
-                dir.opposite(),
-                1,
-                events,
-                fuel_queue,
-            );
-            return;
-        }
-
-        match board.get_tile(cursor) {
-            Some(TileType::Wall | TileType::CrackedWall) => {
-                events.push(SimEvent::BeamFired {
-                    shooter: shooter_id,
-                    mech_type: MechType::RailStrider,
-                    path,
-                });
-                degrade_wall(board, cursor, false, events);
-                push_mech(
-                    board,
-                    mechs,
-                    shooter_id,
-                    dir.opposite(),
-                    1,
-                    events,
-                    fuel_queue,
-                );
-                return;
-            }
-            Some(TileType::FuelCell) => {
-                events.push(SimEvent::BeamFired {
-                    shooter: shooter_id,
-                    mech_type: MechType::RailStrider,
-                    path,
-                });
-                fuel_queue.push_back(cursor);
-                push_mech(
-                    board,
-                    mechs,
-                    shooter_id,
-                    dir.opposite(),
-                    1,
-                    events,
-                    fuel_queue,
-                );
-                return;
-            }
-            _ => {}
-        }
-    }
-
+    let path = trace_beam(board, mechs, MechType::RailStrider, start, dir);
+    let hit = path.last().copied();
     events.push(SimEvent::BeamFired {
         shooter: shooter_id,
         mech_type: MechType::RailStrider,
         path,
     });
+
+    if let Some(hex) = hit {
+        if let Some(target_idx) = find_alive_at(mechs, hex) {
+            let target_id = mechs[target_idx].id;
+            apply_damage(&mut mechs[target_idx], 2, false, events);
+            push_mech(board, mechs, target_id, dir, 1, events, fuel_queue);
+        } else if board.get_tile(hex) == Some(TileType::FuelCell) {
+            fuel_queue.push_back(hex);
+        } else {
+            degrade_wall(board, hex, false, events);
+        }
+    }
+
+    // Recoil pushes the shooter back whether or not the shot hit anything.
     push_mech(
         board,
         mechs,
@@ -327,109 +357,50 @@ fn resolve_breacher(
     events: &mut Vec<SimEvent>,
     fuel_queue: &mut VecDeque<Hex>,
 ) {
-    let mut path = Vec::new();
-    let mut cursor = start;
-
-    for _ in 0..2 {
-        cursor = cursor.neighbor(dir);
-        if !board.in_bounds(cursor) {
-            break;
-        }
-        path.push(cursor);
-
-        if let Some(target_idx) = find_alive_at(mechs, cursor) {
-            let target_id = mechs[target_idx].id;
-            events.push(SimEvent::BeamFired {
-                shooter: shooter_id,
-                mech_type: MechType::Breacher,
-                path,
-            });
-            apply_damage(&mut mechs[target_idx], 2, false, events);
-            push_mech(board, mechs, target_id, dir, 2, events, fuel_queue);
-            return;
-        }
-
-        match board.get_tile(cursor) {
-            Some(TileType::Wall | TileType::CrackedWall) => {
-                events.push(SimEvent::BeamFired {
-                    shooter: shooter_id,
-                    mech_type: MechType::Breacher,
-                    path,
-                });
-                degrade_wall(board, cursor, true, events);
-                return;
-            }
-            Some(TileType::FuelCell) => {
-                events.push(SimEvent::BeamFired {
-                    shooter: shooter_id,
-                    mech_type: MechType::Breacher,
-                    path,
-                });
-                fuel_queue.push_back(cursor);
-                return;
-            }
-            _ => {}
-        }
-    }
-
+    let path = trace_beam(board, mechs, MechType::Breacher, start, dir);
+    let hit = path.last().copied();
     events.push(SimEvent::BeamFired {
         shooter: shooter_id,
         mech_type: MechType::Breacher,
         path,
     });
+
+    if let Some(hex) = hit {
+        if let Some(target_idx) = find_alive_at(mechs, hex) {
+            let target_id = mechs[target_idx].id;
+            apply_damage(&mut mechs[target_idx], 2, false, events);
+            push_mech(board, mechs, target_id, dir, 2, events, fuel_queue);
+        } else if board.get_tile(hex) == Some(TileType::FuelCell) {
+            fuel_queue.push_back(hex);
+        } else {
+            degrade_wall(board, hex, true, events);
+        }
+    }
 }
 
 fn resolve_prism(
-    board: &mut HexBoard,
+    board: &HexBoard,
     mechs: &mut [Mech],
     shooter_id: MechId,
     start: Hex,
-    initial_dir: HexDir,
+    dir: HexDir,
     events: &mut Vec<SimEvent>,
     fuel_queue: &mut VecDeque<Hex>,
 ) {
-    let mut path = Vec::new();
-    let mut cursor = start;
-    let mut dir = initial_dir;
-    let mut reflected = false;
-
-    for _ in 0..16 {
-        let next = cursor.neighbor(dir);
-        if !board.in_bounds(next) {
-            break;
-        }
-
-        match board.get_tile(next) {
-            Some(TileType::Wall | TileType::CrackedWall) => {
-                if reflected {
-                    path.push(next);
-                    break;
-                }
-                reflected = true;
-                dir = dir.reflect_clockwise();
-                continue;
-            }
-            Some(TileType::FuelCell) => {
-                path.push(next);
-                fuel_queue.push_back(next);
-                break;
-            }
-            _ => {}
-        }
-
-        cursor = next;
-        path.push(cursor);
-
-        if let Some(target_idx) = find_alive_at(mechs, cursor) {
-            apply_damage(&mut mechs[target_idx], 1, false, events);
-        }
-    }
-
+    let path = trace_beam(board, mechs, MechType::Prism, start, dir);
     events.push(SimEvent::BeamFired {
         shooter: shooter_id,
         mech_type: MechType::Prism,
-        path,
+        path: path.clone(),
     });
+
+    for hex in path {
+        if board.get_tile(hex) == Some(TileType::FuelCell) {
+            fuel_queue.push_back(hex);
+        } else if let Some(target_idx) = find_alive_at(mechs, hex) {
+            apply_damage(&mut mechs[target_idx], 1, false, events);
+        }
+    }
 }
 
 fn push_mech(
@@ -757,5 +728,123 @@ mod tests {
         );
         // Amber Prism at (3, 0) took 2 dmg from the adjacent second fuel cell (and hit arena edge)
         assert!(mechs[1].hp < mechs[1].max_hp);
+    }
+
+    fn mech(id: u32, team: Team, mech_type: MechType, pos: Hex) -> Mech {
+        Mech::new(MechId(id), team, mech_type, pos, HexDir::East)
+    }
+
+    fn fire(id: u32, dir: HexDir) -> TurnOrders {
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(id), MechOrder::fire(dir));
+        orders
+    }
+
+    #[test]
+    fn swapping_mechs_both_stay_and_take_bump_damage() {
+        let mut board = HexBoard::new_arena(3);
+        let (a, b) = (Hex::ZERO, Hex::new(1, 0));
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, a),
+            mech(2, Team::Amber, MechType::Breacher, b),
+        ];
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(1), MechOrder::move_to(b));
+        orders.set(MechId(2), MechOrder::move_to(a));
+
+        resolve_turn(&mut board, &mut mechs, &orders);
+
+        assert_eq!((mechs[0].pos, mechs[1].pos), (a, b));
+        assert_eq!((mechs[0].hp, mechs[1].hp), (4, 4));
+    }
+
+    #[test]
+    fn prism_pierces_every_mech_in_line_without_knockback() {
+        let mut board = HexBoard::new_arena(3);
+        let (near, far) = (Hex::new(-1, 0), Hex::new(1, 0));
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Prism, Hex::new(-3, 0)),
+            mech(2, Team::Amber, MechType::Breacher, near),
+            mech(3, Team::Amber, MechType::Breacher, far),
+        ];
+
+        let (events, _) = resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        assert_eq!((mechs[1].hp, mechs[2].hp), (4, 4));
+        assert_eq!((mechs[1].pos, mechs[2].pos), (near, far));
+        // The shot must be animated before the damage it causes.
+        assert!(matches!(events[0], SimEvent::BeamFired { .. }));
+    }
+
+    #[test]
+    fn prism_reflects_once_off_a_wall_and_hits_around_the_corner() {
+        let mut board = HexBoard::new_arena(3);
+        board.set_tile(Hex::new(1, 0), TileType::Wall);
+        // A second wall stops the reflected beam instead of bending it again.
+        board.set_tile(Hex::new(0, 3), TileType::Wall);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Prism, Hex::new(-2, 0)),
+            mech(2, Team::Amber, MechType::Breacher, Hex::new(0, 2)),
+        ];
+
+        let (events, _) = resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        assert_eq!(mechs[1].hp, 4);
+        assert_eq!(mechs[1].pos, Hex::new(0, 2));
+        let expected = [(-1, 0), (0, 0), (0, 1), (0, 2), (0, 3)].map(|(q, r)| Hex::new(q, r));
+        assert!(
+            matches!(&events[0], SimEvent::BeamFired { path, .. } if path.as_slice() == expected)
+        );
+    }
+
+    #[test]
+    fn breacher_destroys_an_intact_wall_in_one_shot() {
+        let mut board = HexBoard::new_arena(3);
+        let wall = Hex::new(2, 0);
+        board.set_tile(wall, TileType::Wall);
+        let mut mechs = vec![mech(1, Team::Cyan, MechType::Breacher, Hex::ZERO)];
+
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        assert_eq!(board.get_tile(wall), Some(TileType::Floor));
+        assert_eq!(mechs[0].pos, Hex::ZERO);
+    }
+
+    #[test]
+    fn breacher_knocks_a_mech_into_another_and_both_take_collision_damage() {
+        let mut board = HexBoard::new_arena(3);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, Hex::new(-2, 0)),
+            mech(2, Team::Amber, MechType::Breacher, Hex::new(-1, 0)),
+            mech(3, Team::Amber, MechType::Breacher, Hex::new(1, 0)),
+        ];
+
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        // Pushed one hex, then stopped by the other mech: 2 weapon + 1 collision damage.
+        assert_eq!((mechs[1].pos, mechs[1].hp), (Hex::ZERO, 2));
+        assert_eq!((mechs[2].pos, mechs[2].hp), (Hex::new(1, 0), 4));
+    }
+
+    #[test]
+    fn projected_moves_follow_valid_orders_only() {
+        let mut board = HexBoard::new_arena(3);
+        board.set_tile(Hex::new(0, 1), TileType::Pit);
+        board.set_tile(Hex::new(2, 0), TileType::Wall);
+        let mechs = [
+            mech(1, Team::Cyan, MechType::Prism, Hex::new(-1, 0)),
+            mech(2, Team::Cyan, MechType::Prism, Hex::ZERO),
+            mech(3, Team::Cyan, MechType::Prism, Hex::new(1, 0)),
+        ];
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(1), MechOrder::move_to(Hex::new(-2, 0)));
+        orders.set(MechId(2), MechOrder::move_to(Hex::new(0, 1)));
+        orders.set(MechId(3), MechOrder::move_to(Hex::new(2, 0)));
+
+        let projected = project_moves(&board, &mechs, &orders);
+
+        assert_eq!(projected[0].pos, Hex::new(-2, 0));
+        assert!(!projected[1].is_alive(), "moved into a pit");
+        assert_eq!(projected[2].pos, Hex::new(1, 0), "walls block movement");
     }
 }

@@ -11,6 +11,15 @@ pub enum Team {
     Amber, // Player 2
 }
 
+impl Team {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Cyan => "Cyan",
+            Self::Amber => "Amber",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MechType {
     /// Long-range line shot (2 dmg), pushes target 1 hex and self 1 hex backward.
@@ -19,6 +28,16 @@ pub enum MechType {
     Breacher,
     /// Piercing laser (1 dmg) that reflects once off a wall. No knockback.
     Prism,
+}
+
+impl MechType {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::RailStrider => "Rail-Strider",
+            Self::Breacher => "Breacher",
+            Self::Prism => "Prism",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

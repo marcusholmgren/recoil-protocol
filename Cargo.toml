@@ -11,12 +11,10 @@ publish = false
 # `2d` and `ui` both pull in `default_platform`, which enables `webgl2` for WASM.
 bevy = { version = "0.20", default-features = false, features = ["2d", "ui"] }
 
-# Light optimization for our code, full for dependencies: Bevy is very slow unoptimized.
+# Applies to dependencies too: Bevy is very slow unoptimized, but building it at
+# level 3 takes far longer.
 [profile.dev]
 opt-level = 1
-
-[profile.dev.package."*"]
-opt-level = 3
 
 # Favors a small WASM download over speed. Slow to build; use dev builds day to day.
 [profile.release]

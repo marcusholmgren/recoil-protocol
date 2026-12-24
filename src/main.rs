@@ -3,11 +3,12 @@
 //! See `docs/game-design.md` for the rules and `docs/adr/001-core-architecture.md`
 //! for why `sim` is kept separate from `render` and `ui`.
 
+mod planning;
 mod render;
 #[expect(
     dead_code,
     unused_imports,
-    reason = "TODO(milestone 4): the app does not queue or resolve orders yet"
+    reason = "TODO(milestone 5): the app does not resolve turns yet"
 )]
 mod sim;
 mod state;
@@ -16,6 +17,7 @@ mod ui;
 use bevy::prelude::*;
 
 use crate::{
+    planning::PlanningPlugin,
     render::RenderPlugin,
     sim::SimPlugin,
     state::{GameState, Match},
@@ -40,6 +42,6 @@ fn main() -> AppExit {
         }))
         .init_state::<GameState>()
         .init_resource::<Match>()
-        .add_plugins((SimPlugin, RenderPlugin, UiPlugin))
+        .add_plugins((SimPlugin, PlanningPlugin, RenderPlugin, UiPlugin))
         .run()
 }
