@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Recoil Protocol</title>
+    <link data-trunk rel="rust" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0a0c14;
+      }
+      /* Bevy sizes the canvas to this element, so its size must not depend on the canvas. */
+      #game {
+        position: fixed;
+        inset: 0;
+      }
+      #recoil-canvas {
+        display: block;
+        outline: none;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="game">
+      <!-- The id must match `Window::canvas` in src/main.rs. -->
+      <canvas id="recoil-canvas" aria-label="Recoil Protocol game board"></canvas>
+    </main>
+  </body>
+</html>

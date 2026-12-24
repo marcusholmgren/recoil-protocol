@@ -1,0 +1,26 @@
+[package]
+name = "recoil-protocol"
+version = "0.1.0"
+edition = "2024"
+description = "Two-player pass-and-play tactical mech game on a hex grid"
+license-file = "LICENSE"
+publish = false
+
+[dependencies]
+# No `3d` or `audio`: the MVP is procedural 2D without assets.
+# `2d` and `ui` both pull in `default_platform`, which enables `webgl2` for WASM.
+bevy = { version = "0.20", default-features = false, features = ["2d", "ui"] }
+
+# Light optimization for our code, full for dependencies: Bevy is very slow unoptimized.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Favors a small WASM download over speed. Slow to build; use dev builds day to day.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
