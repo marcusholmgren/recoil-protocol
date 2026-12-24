@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::{Picking, ShownMatch, ViewSync};
+use super::{Picking, ShownMatch, ViewSync, pointer::HoveredHex};
 use crate::{
     sim::{Hex, TileType},
     state::Match,
@@ -17,25 +17,19 @@ const TILE_INSET: f32 = 2.0;
 
 const HOVER_COLOR: Color = Color::srgb(0.95, 0.98, 1.0);
 
-/// The board hex under the cursor.
-#[derive(Resource, Debug, Default, PartialEq, Eq)]
-pub struct HoveredHex(pub Option<Hex>);
-
 pub struct BoardViewPlugin;
 
 impl Plugin for BoardViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<HoveredHex>()
-            .add_systems(Startup, spawn_tiles)
-            .add_systems(
-                Update,
-                (
-                    sync_tiles
-                        .in_set(ViewSync)
-                        .run_if(resource_changed::<ShownMatch>),
-                    draw_hover_outline.after(Picking),
-                ),
-            );
+        app.add_systems(Startup, spawn_tiles).add_systems(
+            Update,
+            (
+                sync_tiles
+                    .in_set(ViewSync)
+                    .run_if(resource_changed::<ShownMatch>),
+                draw_hover_outline.after(Picking),
+            ),
+        );
     }
 }
 

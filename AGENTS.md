@@ -31,7 +31,7 @@ recoil-protocol/
 └── src/
     ├── main.rs              # Bevy App setup, plugin registration, window/canvas config
     ├── state.rs             # Top-level GameState enum & turn resources
-    ├── planning.rs          # Board clicks → queued orders during the planning phases
+    ├── planning.rs          # Taps, clicks and hotkeys → queued orders, by Move/Aim mode
     ├── sim/                 # PURE RUST / HEADLESS SIMULATION (Zero rendering deps)
     │   ├── mod.rs
     │   ├── ai.rs            # Computer opponent: picks orders by simulating candidates
@@ -44,6 +44,7 @@ recoil-protocol/
     │   ├── mod.rs
     │   ├── board_view.rs    # Hex mesh generation, tile colors, hover highlights
     │   ├── mech_view.rs     # Procedural mech shapes, facing indicators, HP bars
+    │   ├── pointer.rs       # Mouse and touch → hovered hex and board taps
     │   ├── preview.rs       # Gizmos for movement paths, laser sightlines, recoil arrows
     │   └── animator.rs      # Plays back TimelineEvents smoothly during Resolving state
     └── ui/                  # MINIMAL BEVY_UI HUD & SCREENS
@@ -64,8 +65,9 @@ recoil-protocol/
 * Input handlers must strictly run only in their matching state using `.run_if(in_state(...))`.
 
 
-4. **No Panics in Gameplay:** Avoid `.unwrap()` on hex lookups or entity queries. Use `Option`/`Result` and handle out-of-bounds hexes gracefully.
-5. **Small, Focused Commits:** Complete one milestone at a time. Do not jump ahead to polish before the current milestone's Definition of Done is verified.
+4. **Touch First:** Everything must be playable with single taps. Right-click, Shift, hover and hotkeys are only shortcuts, and buttons are at least 44×44 logical px. `Hovered` only follows the mouse, so never rely on it alone.
+5. **No Panics in Gameplay:** Avoid `.unwrap()` on hex lookups or entity queries. Use `Option`/`Result` and handle out-of-bounds hexes gracefully.
+6. **Small, Focused Commits:** Complete one milestone at a time. Do not jump ahead to polish before the current milestone's Definition of Done is verified.
 
 ## 5. Core Game Rules (Deterministic Resolution Order)
 

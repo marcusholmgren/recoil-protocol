@@ -138,6 +138,14 @@ pub struct ActiveSelection {
     pub mech_id: Option<MechId>,
 }
 
+/// What a tap on the board orders the selected mech to do.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PlanningActionMode {
+    #[default]
+    Move,
+    Aim,
+}
+
 /// Read access to the active player's orders, and never to the opponent's.
 #[derive(SystemParam)]
 pub struct ActivePlan<'w> {

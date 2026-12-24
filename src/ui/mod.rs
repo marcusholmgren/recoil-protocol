@@ -4,19 +4,22 @@ mod handoff;
 mod hud;
 mod menu;
 
-use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Button};
+use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button};
 
 const TEXT_COLOR: Color = Color::srgb(0.88, 0.91, 0.96);
 const MUTED_COLOR: Color = Color::srgb(0.58, 0.63, 0.72);
 const BUTTON_COLOR: Color = Color::srgb(0.16, 0.24, 0.38);
 const BUTTON_HOVER_COLOR: Color = Color::srgb(0.24, 0.36, 0.56);
+const BUTTON_ACTIVE_COLOR: Color = Color::srgb(0.10, 0.48, 0.30);
+/// Smallest comfortable size of a touch target.
+const TOUCH_TARGET: f32 = 44.0;
 
 pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((menu::MenuPlugin, handoff::HandoffPlugin, hud::HudPlugin))
-            .add_systems(Update, highlight_hovered_buttons);
+            .add_systems(Update, highlight_buttons);
     }
 }
 
@@ -37,7 +40,11 @@ fn button(text: &str) -> impl Bundle {
         Button,
         Hovered::default(),
         Node {
-            padding: UiRect::axes(px(18), px(8)),
+            min_width: px(TOUCH_TARGET),
+            min_height: px(TOUCH_TARGET),
+            padding: UiRect::axes(px(16), px(8)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
             flex_shrink: 0.0,
             border_radius: BorderRadius::all(px(6)),
             ..default()
@@ -64,16 +71,27 @@ fn full_screen(background: Color) -> impl Bundle {
     )
 }
 
-type ButtonHoverChanged = (Changed<Hovered>, With<Button>);
+/// On the button for the option that is currently chosen.
+#[derive(Component)]
+struct ActiveButton;
 
-fn highlight_hovered_buttons(
-    mut buttons: Query<(&Hovered, &mut BackgroundColor), ButtonHoverChanged>,
-) {
-    for (hovered, mut background) in &mut buttons {
-        background.0 = if hovered.get() {
+type ButtonLook<'a> = (
+    &'a Hovered,
+    Has<Pressed>,
+    Has<ActiveButton>,
+    &'a mut BackgroundColor,
+);
+
+/// `Hovered` only follows the mouse, so `Pressed` is what gives feedback on touchscreens.
+fn highlight_buttons(mut buttons: Query<ButtonLook, With<Button>>) {
+    for (hovered, pressed, active, mut background) in &mut buttons {
+        let color = if active {
+            BUTTON_ACTIVE_COLOR
+        } else if pressed || hovered.get() {
             BUTTON_HOVER_COLOR
         } else {
             BUTTON_COLOR
         };
+        background.set_if_neq(BackgroundColor(color));
     }
 }

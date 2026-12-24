@@ -13,6 +13,7 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
+        overscroll-behavior: none;
         background: #0a0c14;
       }
       /* Bevy sizes the canvas to this element, so its size must not depend on the canvas. */
@@ -20,10 +21,20 @@
         position: fixed;
         inset: 0;
       }
+      /* Taps and drags belong to the game: no scrolling, zooming, selection or callouts. */
+      html,
+      body,
+      #game,
+      #recoil-canvas {
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
       #recoil-canvas {
         display: block;
         outline: none;
-        touch-action: none;
       }
     </style>
   </head>

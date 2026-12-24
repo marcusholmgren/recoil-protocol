@@ -65,6 +65,19 @@ impl Hex {
     }
 }
 
+impl HexDir {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::East => "east",
+            Self::NorthEast => "northeast",
+            Self::NorthWest => "northwest",
+            Self::West => "west",
+            Self::SouthWest => "southwest",
+            Self::SouthEast => "southeast",
+        }
+    }
+}
+
 impl Add for Hex {
     type Output = Self;
 

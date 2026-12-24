@@ -36,16 +36,21 @@ Each turn has two phases: **Secret Planning** and **Resolution**.
 
 ## Controls
 
-| Action | Input |
+Everything works with single taps or left clicks, on touchscreens, trackpads and mice alike:
+
+1. **Tap one of your mechs** to select it. The bar at the bottom shows its HP and orders.
+2. **Tap a ringed hex** to move there. The game then switches from **Move** to **Aim**.
+3. **Tap any marked hex** along the six lines to fire in that direction.
+4. Tap your next mech, or **Confirm Orders** to end your planning.
+
+Use the **Move** and **Aim** buttons to change an order or to fire without moving, and **Clear** to remove the mech's orders. Dragging never gives an order, so you can slide a finger over the board to inspect tiles and mechs.
+
+| Optional shortcut | Input |
 | :--- | :--- |
-| Select own mech | **Left-click** mech |
-| Queue move | **Left-click** an adjacent floor or pit hex |
-| Queue weapon fire | **Right-click** (or **Shift + Left-click**) along any of the 6 axial lines |
-| Cancel move | **Left-click** the selected mech, or **right-click** the hex it is moving to |
-| Cancel shot | **Right-click** the selected mech when it has no move queued |
-| Cancel all of a mech's orders | Select it and click **Clear** |
-| End planning turn | Click **Confirm Orders** |
-| Inspect tile / mech | **Hover** over any hex |
+| Move / Aim / Clear | **M** / **A** / **C** |
+| Aim in either mode | **Right-click** or **Shift + left-click** along a line |
+| Cancel a move | **Right-click** the hex the mech is moving to |
+| Cancel a shot | **Right-click** the mech when it has no move queued |
 | Restart | Click **New Match** twice |
 
 ---

@@ -2,22 +2,25 @@
 
 use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Activate};
 
-use super::{MUTED_COLOR, TEXT_COLOR, button, label};
+use super::{ActiveButton, MUTED_COLOR, TEXT_COLOR, button, label};
 use crate::{
+    planning::clear_selected_orders,
     render::{HoveredHex, Picking, ShownMatch, team_color},
-    sim::{MechOrder, Team},
+    sim::{ActionOrder, MechOrder, Team},
     state::{
-        ActivePlan, ActivePlanMut, ActiveSelection, GameMode, GameState, Match, TurnNumber,
-        is_planning, start_new_match,
+        ActivePlan, ActivePlanMut, ActiveSelection, GameMode, GameState, Match, PlanningActionMode,
+        TurnNumber, is_planning, start_new_match,
     },
 };
 
-const BAR_HEIGHT: f32 = 48.0;
+const BAR_HEIGHT: f32 = 56.0;
 const MARGIN: f32 = 12.0;
 const PANEL_COLOR: Color = Color::srgba(0.07, 0.09, 0.14, 0.95);
 const NO_SELECTION: &str = "Select a mech";
 const NEW_MATCH: &str = "New Match";
 const CONFIRM_NEW_MATCH: &str = "Really restart?";
+/// Seconds before an unanswered "Really restart?" goes away.
+const RESTART_TIMEOUT: f32 = 3.0;
 
 pub struct HudPlugin;
 
@@ -31,8 +34,8 @@ impl Plugin for HudPlugin {
                 (
                     update_tooltip.after(Picking),
                     (
-                        update_selected_mech.run_if(resource_changed::<ActiveSelection>),
-                        update_clear_button,
+                        update_selected_mech,
+                        update_action_buttons,
                         disarm_new_match_button,
                     )
                         .run_if(is_planning),
@@ -45,14 +48,19 @@ impl Plugin for HudPlugin {
 #[derive(Component)]
 struct SelectedMechText;
 
-/// Shown only while the selected mech has orders.
+/// Holds the Move, Aim and Clear buttons. Shown only while a mech is selected.
 #[derive(Component)]
-struct ClearButton;
+struct ActionButtons;
+
+/// Switches to this mode.
+#[derive(Component)]
+struct ModeButton(PlanningActionMode);
 
 /// Restarting throws the match away, so it takes two clicks.
 #[derive(Component, Default)]
 struct NewMatchButton {
-    armed: bool,
+    /// Seconds left to confirm, once clicked.
+    armed: Option<f32>,
 }
 
 /// Panel describing the hovered hex.
@@ -69,9 +77,12 @@ fn bar() -> Node {
     Node {
         position_type: PositionType::Absolute,
         width: percent(100),
-        height: px(BAR_HEIGHT),
-        padding: UiRect::horizontal(px(MARGIN)),
+        min_height: px(BAR_HEIGHT),
+        padding: UiRect::axes(px(MARGIN), px(6)),
         column_gap: px(MARGIN),
+        row_gap: px(6),
+        // Narrow windows have room to spare above and below the board.
+        flex_wrap: FlexWrap::Wrap,
         justify_content: JustifyContent::SpaceBetween,
         align_items: AlignItems::Center,
         ..default()
@@ -118,13 +129,33 @@ fn spawn_planning_hud(
             bar.spawn((SelectedMechText, label(NO_SELECTION, 14.0, MUTED_COLOR)));
             bar.spawn(Node {
                 column_gap: px(MARGIN),
-                flex_shrink: 0.0,
+                row_gap: px(6),
+                flex_wrap: FlexWrap::Wrap,
                 ..default()
             })
             .with_children(|buttons| {
                 buttons
-                    .spawn((ClearButton, Visibility::Hidden, button("Clear")))
-                    .observe(clear_selected_orders);
+                    .spawn((
+                        ActionButtons,
+                        Node {
+                            display: Display::None,
+                            column_gap: px(8),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|actions| {
+                        for (text, mode) in [
+                            ("Move", PlanningActionMode::Move),
+                            ("Aim", PlanningActionMode::Aim),
+                        ] {
+                            actions.spawn((ModeButton(mode), button(text))).observe(
+                                move |_: On<Activate>, mut current: ResMut<PlanningActionMode>| {
+                                    *current = mode;
+                                },
+                            );
+                        }
+                        actions.spawn(button("Clear")).observe(click_clear);
+                    });
                 buttons.spawn(button("Confirm Orders")).observe(
                     move |_: On<Activate>, mut next: ResMut<NextState<GameState>>| {
                         next.set(next_state);
@@ -176,51 +207,77 @@ fn spawn_tooltip(commands: &mut Commands, state: GameState) {
     ));
 }
 
+/// The selected mech's stats, then its orders or how to give one.
 fn update_selected_mech(
     selection: Res<ActiveSelection>,
+    mode: Res<PlanningActionMode>,
     current_match: Res<Match>,
+    plan: ActivePlan,
     mut texts: Query<&mut Text, With<SelectedMechText>>,
 ) {
     let description = selection
         .mech_id
         .and_then(|id| current_match.mech(id))
-        .map_or(NO_SELECTION.to_string(), |mech| {
+        .zip(plan.get())
+        .map_or(NO_SELECTION.to_string(), |(mech, (_, orders))| {
             format!(
-                "{}  HP {}/{}  |  Left-click: move  |  Right-click: aim",
+                "{}  HP {}/{}\n{}",
                 mech.mech_type.name(),
                 mech.hp,
-                mech.max_hp
+                mech.max_hp,
+                describe_order(orders.get(mech.id), *mode)
             )
         });
     for mut text in &mut texts {
-        text.0.clone_from(&description);
+        text.set_if_neq(Text::new(&description));
     }
 }
 
-fn update_clear_button(
+fn describe_order(order: MechOrder, mode: PlanningActionMode) -> String {
+    match (order.move_to, order.action) {
+        (Some(_), ActionOrder::Fire(dir)) => format!("Move, then fire {}", dir.name()),
+        (Some(_), ActionOrder::None) => "Move, no shot".to_string(),
+        (None, ActionOrder::Fire(dir)) => format!("Stay, fire {}", dir.name()),
+        (None, ActionOrder::None) => match mode {
+            PlanningActionMode::Move => "Tap a ring to move".to_string(),
+            PlanningActionMode::Aim => "Tap a line to fire".to_string(),
+        },
+    }
+}
+
+fn update_action_buttons(
     selection: Res<ActiveSelection>,
-    plan: ActivePlan,
-    mut buttons: Query<&mut Visibility, With<ClearButton>>,
+    mode: Res<PlanningActionMode>,
+    mut commands: Commands,
+    mut groups: Query<&mut Node, With<ActionButtons>>,
+    buttons: Query<(Entity, &ModeButton, Has<ActiveButton>)>,
 ) {
-    let has_orders = selection
-        .mech_id
-        .zip(plan.get())
-        .is_some_and(|(id, (_, orders))| orders.get(id) != MechOrder::hold());
-    for mut visibility in &mut buttons {
-        visibility.set_if_neq(shown_if(has_orders));
+    let display = if selection.mech_id.is_some() {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for mut node in &mut groups {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (entity, button, active) in &buttons {
+        if button.0 == *mode && !active {
+            commands.entity(entity).insert(ActiveButton);
+        } else if button.0 != *mode && active {
+            commands.entity(entity).remove::<ActiveButton>();
+        }
     }
 }
 
-fn clear_selected_orders(
+fn click_clear(
     _: On<Activate>,
     selection: Res<ActiveSelection>,
+    mut mode: ResMut<PlanningActionMode>,
     mut plan: ActivePlanMut,
 ) {
-    if let Some(id) = selection.mech_id
-        && let Some((_, orders)) = plan.get_mut()
-    {
-        orders.set(id, MechOrder::hold());
-    }
+    clear_selected_orders(&selection, &mut mode, &mut plan);
 }
 
 fn click_new_match(
@@ -234,23 +291,31 @@ fn click_new_match(
     let Ok((mut button, children)) = buttons.get_mut(click.entity) else {
         return;
     };
-    if button.armed {
+    if button.armed.is_some() {
         start_new_match(&mut commands, &mut next, *mode);
     } else {
-        button.armed = true;
+        button.armed = Some(RESTART_TIMEOUT);
         set_child_text(children, &mut texts, CONFIRM_NEW_MATCH);
     }
 }
 
-/// Moving the pointer away cancels the restart.
+/// Waiting, or moving the mouse away, cancels the restart. Touch has no "away".
 fn disarm_new_match_button(
-    mut buttons: Query<(&mut NewMatchButton, &Hovered, &Children), Changed<Hovered>>,
+    time: Res<Time>,
+    mut buttons: Query<(&mut NewMatchButton, Ref<Hovered>, &Children)>,
     mut texts: Query<&mut Text>,
 ) {
     for (mut button, hovered, children) in &mut buttons {
-        if button.armed && !hovered.get() {
-            button.armed = false;
+        let Some(seconds) = button.armed else {
+            continue;
+        };
+        let left = seconds - time.delta_secs();
+        let mouse_left = hovered.is_changed() && !hovered.get();
+        if left <= 0.0 || mouse_left {
+            button.armed = None;
             set_child_text(children, &mut texts, NEW_MATCH);
+        } else {
+            button.armed = Some(left);
         }
     }
 }
