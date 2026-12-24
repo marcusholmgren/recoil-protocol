@@ -17,11 +17,10 @@ pub use resolver::{MatchOutcome, SimEvent, resolve_turn};
 
 use bevy::app::{App, Plugin};
 
-/// Connects the simulation to the Bevy app.
+/// Registers nothing: the simulation has no systems of its own. `render::animator` calls
+/// [`resolve_turn`] when a turn is played.
 pub struct SimPlugin;
 
 impl Plugin for SimPlugin {
-    fn build(&self, _app: &mut App) {
-        // TODO(milestone 5): run `resolver::resolve_turn`.
-    }
+    fn build(&self, _app: &mut App) {}
 }

@@ -4,3 +4,7 @@ dist = "dist"
 
 [serve]
 port = 8080
+
+[tools]
+# Pinned so release builds are reproducible.
+wasm_opt = "version_131"

@@ -13,6 +13,18 @@ pub enum TileType {
     FuelCell,
 }
 
+impl TileType {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Floor => "Floor",
+            Self::Wall => "Wall",
+            Self::CrackedWall => "Cracked Wall",
+            Self::Pit => "Pit",
+            Self::FuelCell => "Fuel Cell",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct HexBoard {
     pub radius: i32,

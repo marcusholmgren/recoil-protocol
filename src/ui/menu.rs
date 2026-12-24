@@ -6,7 +6,7 @@ use super::{MUTED_COLOR, TEXT_COLOR, button, full_screen, label};
 use crate::{
     render::team_color,
     sim::MatchOutcome,
-    state::{GameState, MatchResult, reset_match},
+    state::{GameState, MatchResult, TurnNumber, start_new_match},
 };
 
 /// Lets the board show through.
@@ -35,23 +35,29 @@ fn spawn_menu(mut commands: Commands) {
         });
 }
 
-fn spawn_game_over(mut commands: Commands, result: Option<Res<MatchResult>>) {
+fn spawn_game_over(
+    mut commands: Commands,
+    result: Option<Res<MatchResult>>,
+    turn: Res<TurnNumber>,
+) {
     let (title, color) = match result.as_deref() {
         Some(MatchResult(MatchOutcome::Winner(team))) => {
-            (format!("{} Wins!", team.name()), team_color(*team))
+            (format!("{} Wins", team.name()), team_color(*team))
         }
-        _ => ("Draw!".to_string(), TEXT_COLOR),
+        _ => ("Draw".to_string(), TEXT_COLOR),
     };
+    let turns = if turn.0 == 1 { "turn" } else { "turns" };
+    let summary = format!("After {} {turns}", turn.0);
     commands
         .spawn((DespawnOnExit(GameState::GameOver), full_screen(BACKDROP)))
         .with_children(|menu| {
             menu.spawn(label(title, 44.0, color));
-            menu.spawn(button("Play Again")).observe(
+            menu.spawn(label(summary, 16.0, MUTED_COLOR));
+            menu.spawn(button("New Match")).observe(
                 |_: On<Activate>,
                  mut commands: Commands,
                  mut next: ResMut<NextState<GameState>>| {
-                    reset_match(&mut commands);
-                    next.set(GameState::PlanningP1);
+                    start_new_match(&mut commands, &mut next);
                 },
             );
         });

@@ -362,13 +362,17 @@ struct CameraShake {
 
 impl CameraShake {
     fn kick(&mut self, strength: f32) {
-        self.strength = strength;
+        // A weak hit must not cut a stronger shake short.
+        self.strength = strength.max(self.offset_strength());
         self.age = 0.0;
     }
 
     fn offset(&self) -> Vec2 {
-        let left = (1.0 - self.age / SHAKE_SECS).max(0.0);
-        Vec2::new((self.age * 90.0).cos(), (self.age * 70.0).sin()) * self.strength * left
+        Vec2::new((self.age * 90.0).cos(), (self.age * 70.0).sin()) * self.offset_strength()
+    }
+
+    fn offset_strength(&self) -> f32 {
+        self.strength * (1.0 - self.age / SHAKE_SECS).max(0.0)
     }
 }
 
@@ -511,6 +515,8 @@ fn world(hex: Hex) -> Vec2 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
     use crate::sim::{ActionOrder, MechOrder};
 
@@ -630,6 +636,9 @@ mod tests {
                 assert!(secs < MAX_PLAYBACK_SECS + 0.5, "took {secs} s");
                 assert_eq!(shown.mechs, resolved.mechs);
                 assert!(shown.board.iter().eq(resolved.board.iter()));
+                let living = || resolved.mechs.iter().filter(|m| m.is_alive());
+                let occupied: BTreeSet<Hex> = living().map(|m| m.pos).collect();
+                assert_eq!(occupied.len(), living().count(), "mechs share a hex");
                 if !ongoing {
                     break;
                 }

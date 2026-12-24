@@ -282,6 +282,26 @@ fn resolve_movement(
         }
     }
 
+    // A bumped mech stays put, so whoever was following into its hex is bumped too, and so on
+    // down the line. Mechs that never tried to move are covered by the same-hex check.
+    loop {
+        let blocked: Vec<MechId> = ids
+            .iter()
+            .copied()
+            .filter(|id| !bumped.contains(id))
+            .filter(|id| {
+                bumped.iter().any(|other| {
+                    let occupied = current.get(other);
+                    occupied.is_some() && occupied == desired.get(id)
+                })
+            })
+            .collect();
+        if blocked.is_empty() {
+            break;
+        }
+        bumped.extend(blocked);
+    }
+
     for m in mechs.iter_mut().filter(|m| m.is_alive()) {
         let from = m.pos;
         let to = desired.get(&m.id).copied().unwrap_or(from);
@@ -846,5 +866,46 @@ mod tests {
         assert_eq!(projected[0].pos, Hex::new(-2, 0));
         assert!(!projected[1].is_alive(), "moved into a pit");
         assert_eq!(projected[2].pos, Hex::new(1, 0), "walls block movement");
+    }
+
+    #[test]
+    fn bumps_cascade_to_every_mech_following_a_blocked_one() {
+        let mut board = HexBoard::new_arena(3);
+        // 1 follows 2, which follows 3. 3 and 4 collide over (1, 0).
+        let starts = [(-2, 0), (-1, 0), (0, 0), (2, 0)].map(|(q, r)| Hex::new(q, r));
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, starts[0]),
+            mech(2, Team::Cyan, MechType::Breacher, starts[1]),
+            mech(3, Team::Cyan, MechType::Breacher, starts[2]),
+            mech(4, Team::Amber, MechType::Breacher, starts[3]),
+        ];
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(1), MechOrder::move_to(starts[1]));
+        orders.set(MechId(2), MechOrder::move_to(starts[2]));
+        orders.set(MechId(3), MechOrder::move_to(Hex::new(1, 0)));
+        orders.set(MechId(4), MechOrder::move_to(Hex::new(1, 0)));
+
+        resolve_turn(&mut board, &mut mechs, &orders);
+
+        for (mech, start) in mechs.iter().zip(starts) {
+            assert_eq!((mech.pos, mech.hp), (start, 4));
+        }
+    }
+
+    #[test]
+    fn mechs_can_follow_each_other_when_the_way_is_clear() {
+        let mut board = HexBoard::new_arena(3);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, Hex::new(-1, 0)),
+            mech(2, Team::Cyan, MechType::Breacher, Hex::ZERO),
+        ];
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(1), MechOrder::move_to(Hex::ZERO));
+        orders.set(MechId(2), MechOrder::move_to(Hex::new(1, 0)));
+
+        resolve_turn(&mut board, &mut mechs, &orders);
+
+        assert_eq!((mechs[0].pos, mechs[0].hp), (Hex::ZERO, 5));
+        assert_eq!((mechs[1].pos, mechs[1].hp), (Hex::new(1, 0), 5));
     }
 }

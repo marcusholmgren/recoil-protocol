@@ -17,8 +17,9 @@ bevy = { version = "0.20", default-features = false, features = ["2d", "ui"] }
 opt-level = 1
 
 # Favors a small WASM download over speed. Slow to build; use dev builds day to day.
+# No `strip = true`: it removes the section that tells wasm-opt which WASM features are in use,
+# which makes wasm-opt fail. wasm-opt drops the symbol names itself.
 [profile.release]
 opt-level = "z"
 lto = true
 codegen-units = 1
-strip = true

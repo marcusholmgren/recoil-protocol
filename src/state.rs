@@ -67,14 +67,16 @@ impl Match {
 #[derive(Resource, Debug)]
 pub struct MatchResult(pub MatchOutcome);
 
-/// Puts everything back to the start of turn 1.
-pub fn reset_match(commands: &mut Commands) {
+/// Puts everything back to the start of turn 1 and lets Player 1 plan.
+pub fn start_new_match(commands: &mut Commands, next: &mut NextState<GameState>) {
     commands.insert_resource(Match::default());
     commands.insert_resource(TurnNumber::default());
     commands.insert_resource(PlannedOrdersP1::default());
     commands.insert_resource(PlannedOrdersP2::default());
     commands.insert_resource(ActiveSelection::default());
     commands.remove_resource::<MatchResult>();
+    // Unlike `set_if_different`, this also restarts the phase when Player 1 is already planning.
+    next.set(GameState::PlanningP1);
 }
 
 /// Counts from 1.

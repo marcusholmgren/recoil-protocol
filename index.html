@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <title>Recoil Protocol</title>
-    <link data-trunk rel="rust" />
+    <!-- Release builds only: shrinks the WASM further. -->
+    <link data-trunk rel="rust" data-wasm-opt="z" />
     <style>
       html,
       body {

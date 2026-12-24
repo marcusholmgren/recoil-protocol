@@ -29,7 +29,7 @@ pub struct Picking;
 /// What the board and mech views display. The same as [`Match`], except during
 /// `GameState::Resolving`, where it catches up as the turn plays back.
 #[derive(Resource, Default)]
-struct ShownMatch(Match);
+pub struct ShownMatch(pub Match);
 
 /// Updates the views after [`ShownMatch`] changes.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
