@@ -387,8 +387,8 @@ fn begin_playback(
 ) {
     let Match { board, mechs } = &mut *current_match;
     match mode.ai_team() {
-        Some(Team::Cyan) => p1.0 = generate_ai_orders(board, mechs, Team::Cyan, &p2.0),
-        Some(Team::Amber) => p2.0 = generate_ai_orders(board, mechs, Team::Amber, &p1.0),
+        Some(Team::Cyan) => p1.0 = generate_ai_orders(board, mechs, Team::Cyan),
+        Some(Team::Amber) => p2.0 = generate_ai_orders(board, mechs, Team::Amber),
         None => {}
     }
     let orders = combine_orders(mechs, &p1.0, &p2.0);

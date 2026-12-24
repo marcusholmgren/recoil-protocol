@@ -29,33 +29,24 @@ const UNREACHABLE: u32 = 30;
 
 /// Orders for every living mech of `ai_team`.
 ///
-/// `human_orders` is what the opponent is expected to do: their actual orders for an AI that
-/// sees everything, or empty orders for one that assumes they hold still. Orders in it for
-/// the AI's own mechs are ignored.
-pub fn generate_ai_orders(
-    board: &HexBoard,
-    mechs: &[Mech],
-    ai_team: Team,
-    human_orders: &TurnOrders,
-) -> TurnOrders {
+/// Plans are secret, so the AI cannot see the opponent's orders. It plans as if they hold still.
+pub fn generate_ai_orders(board: &HexBoard, mechs: &[Mech], ai_team: Team) -> TurnOrders {
     let own: Vec<&Mech> = living(mechs, ai_team).collect();
 
-    let mut combined = TurnOrders::default();
-    for mech in mechs.iter().filter(|m| m.team != ai_team) {
-        combined.set(mech.id, human_orders.get(mech.id));
-    }
+    // Mechs without an order hold, which covers the opponent's.
+    let mut orders = TurnOrders::default();
     for mech in &own {
-        combined.set(mech.id, MechOrder::hold());
+        orders.set(mech.id, MechOrder::hold());
     }
 
-    let mut best_score = score(board, mechs, ai_team, &combined);
+    let mut best_score = score(board, mechs, ai_team, &orders);
     for _ in 0..MAX_ROUNDS {
         let mut improved = false;
         for mech in &own {
-            let mut best_order = combined.get(mech.id);
+            let mut best_order = orders.get(mech.id);
             for candidate in candidates(board, mech) {
-                combined.set(mech.id, candidate);
-                let candidate_score = score(board, mechs, ai_team, &combined);
+                orders.set(mech.id, candidate);
+                let candidate_score = score(board, mechs, ai_team, &orders);
                 // Ties keep the earlier candidate, which is the simpler one.
                 if candidate_score > best_score {
                     best_score = candidate_score;
@@ -63,16 +54,11 @@ pub fn generate_ai_orders(
                     improved = true;
                 }
             }
-            combined.set(mech.id, best_order);
+            orders.set(mech.id, best_order);
         }
         if !improved {
             break;
         }
-    }
-
-    let mut orders = TurnOrders::default();
-    for mech in &own {
-        orders.set(mech.id, combined.get(mech.id));
     }
     orders
 }
@@ -183,7 +169,7 @@ mod tests {
 
     /// Amber's orders if Cyan does nothing, and the mechs after that turn.
     fn play_amber(board: &HexBoard, mechs: &[Mech]) -> (TurnOrders, Vec<Mech>) {
-        let orders = generate_ai_orders(board, mechs, Team::Amber, &TurnOrders::default());
+        let orders = generate_ai_orders(board, mechs, Team::Amber);
         let mut after = mechs.to_vec();
         resolve_turn(&mut board.clone(), &mut after, &orders);
         (orders, after)
@@ -195,7 +181,7 @@ mod tests {
         let mut mechs = starting_mechs();
         mechs[4].hp = 0;
 
-        let orders = generate_ai_orders(&board, &mechs, Team::Amber, &TurnOrders::default());
+        let orders = generate_ai_orders(&board, &mechs, Team::Amber);
 
         let ordered: Vec<MechId> = orders.orders.keys().copied().collect();
         assert_eq!(ordered, [MechId(3), MechId(5)]);
@@ -210,12 +196,10 @@ mod tests {
     fn identical_input_gives_identical_orders() {
         let board = HexBoard::default_map();
         let mechs = starting_mechs();
-        let mut human = TurnOrders::default();
-        human.set(MechId(0), MechOrder::fire(HexDir::East));
 
-        let first = generate_ai_orders(&board, &mechs, Team::Amber, &human);
+        let first = generate_ai_orders(&board, &mechs, Team::Amber);
         for _ in 0..5 {
-            let again = generate_ai_orders(&board, &mechs, Team::Amber, &human);
+            let again = generate_ai_orders(&board, &mechs, Team::Amber);
             assert_eq!(again.orders, first.orders);
         }
     }
@@ -289,8 +273,7 @@ mod tests {
         assert_eq!(after[1].hp, mechs[1].hp);
     }
 
-    /// Whole matches against scrambled orders, played like the app does: the AI is given the
-    /// opponent's orders.
+    /// Whole matches against scrambled orders, which the AI cannot see.
     #[test]
     fn beats_an_opponent_who_plays_at_random() {
         let mut seed: u32 = 7;
@@ -311,7 +294,7 @@ mod tests {
                     let options = candidates(&board, mech);
                     orders.set(mech.id, options[random(options.len())]);
                 }
-                let ai = generate_ai_orders(&board, &mechs, Team::Amber, &orders);
+                let ai = generate_ai_orders(&board, &mechs, Team::Amber);
                 orders.orders.extend(ai.orders);
                 let (_, outcome) = resolve_turn(&mut board, &mut mechs, &orders);
                 if outcome != MatchOutcome::Ongoing || turn == 60 {
@@ -345,7 +328,7 @@ mod tests {
                         orders.set(mech.id, MechOrder::move_to(to));
                     }
                 }
-                let ai = generate_ai_orders(&board, &mechs, Team::Amber, &orders);
+                let ai = generate_ai_orders(&board, &mechs, Team::Amber);
                 orders.orders.extend(ai.orders);
                 resolve_turn(&mut board, &mut mechs, &orders);
             }
