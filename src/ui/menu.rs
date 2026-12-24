@@ -5,8 +5,8 @@ use bevy::{prelude::*, ui_widgets::Activate};
 use super::{MUTED_COLOR, TEXT_COLOR, button, full_screen, label};
 use crate::{
     render::team_color,
-    sim::MatchOutcome,
-    state::{GameState, MatchResult, TurnNumber, start_new_match},
+    sim::{MatchOutcome, Team},
+    state::{GameMode, GameState, MatchResult, TurnNumber, start_new_match},
 };
 
 /// Lets the board show through.
@@ -26,12 +26,19 @@ fn spawn_menu(mut commands: Commands) {
         .spawn((DespawnOnExit(GameState::MainMenu), full_screen(BACKDROP)))
         .with_children(|menu| {
             menu.spawn(label("Recoil Protocol", 44.0, TEXT_COLOR));
-            menu.spawn(label("Two players, one screen", 16.0, MUTED_COLOR));
-            menu.spawn(button("Start Match")).observe(
-                |_: On<Activate>, mut next: ResMut<NextState<GameState>>| {
-                    next.set(GameState::PlanningP1);
-                },
-            );
+            menu.spawn(label("Choose an opponent", 16.0, MUTED_COLOR));
+            for (text, mode) in [
+                ("Two Players", GameMode::PassAndPlay),
+                ("Versus Computer", GameMode::VsAi(Team::Amber)),
+            ] {
+                menu.spawn(button(text)).observe(
+                    move |_: On<Activate>,
+                          mut commands: Commands,
+                          mut next: ResMut<NextState<GameState>>| {
+                        start_new_match(&mut commands, &mut next, mode);
+                    },
+                );
+            }
         });
 }
 
@@ -55,9 +62,15 @@ fn spawn_game_over(
             menu.spawn(label(summary, 16.0, MUTED_COLOR));
             menu.spawn(button("New Match")).observe(
                 |_: On<Activate>,
+                 mode: Res<GameMode>,
                  mut commands: Commands,
                  mut next: ResMut<NextState<GameState>>| {
-                    start_new_match(&mut commands, &mut next);
+                    start_new_match(&mut commands, &mut next, *mode);
+                },
+            );
+            menu.spawn(button("Main Menu")).observe(
+                |_: On<Activate>, mut next: ResMut<NextState<GameState>>| {
+                    next.set(GameState::MainMenu);
                 },
             );
         });

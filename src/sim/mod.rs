@@ -3,6 +3,7 @@
 //! The submodules are plain Rust. Only [`SimPlugin`] touches Bevy, and only
 //! `bevy::app`: nothing here may depend on rendering, windowing or input.
 
+pub mod ai;
 pub mod board;
 pub mod hex;
 pub mod mech;

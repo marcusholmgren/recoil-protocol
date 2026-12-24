@@ -30,6 +30,42 @@ impl GameState {
     }
 }
 
+/// Who gives the orders. Chosen in the main menu and kept for rematches.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum GameMode {
+    /// Two players sharing the screen.
+    #[default]
+    PassAndPlay,
+    /// One player; the computer controls this team.
+    VsAi(Team),
+}
+
+impl GameMode {
+    pub fn ai_team(self) -> Option<Team> {
+        match self {
+            Self::PassAndPlay => None,
+            Self::VsAi(team) => Some(team),
+        }
+    }
+
+    /// Where every turn starts.
+    pub fn first_planning_state(self) -> GameState {
+        match self {
+            Self::VsAi(Team::Cyan) => GameState::PlanningP2,
+            Self::PassAndPlay | Self::VsAi(Team::Amber) => GameState::PlanningP1,
+        }
+    }
+
+    /// Where confirming orders in `state` leads, or `None` outside the planning phases.
+    pub fn after_confirm(self, state: GameState) -> Option<GameState> {
+        match (state, self) {
+            (GameState::PlanningP1, Self::PassAndPlay) => Some(GameState::HandoffToP2),
+            (GameState::PlanningP1 | GameState::PlanningP2, _) => Some(GameState::Resolving),
+            _ => None,
+        }
+    }
+}
+
 /// Run condition for everything that belongs to a planning phase.
 pub fn is_planning(state: Res<State<GameState>>) -> bool {
     state.planning_team().is_some()
@@ -67,16 +103,17 @@ impl Match {
 #[derive(Resource, Debug)]
 pub struct MatchResult(pub MatchOutcome);
 
-/// Puts everything back to the start of turn 1 and lets Player 1 plan.
-pub fn start_new_match(commands: &mut Commands, next: &mut NextState<GameState>) {
+/// Puts everything back to the start of turn 1 and begins planning.
+pub fn start_new_match(commands: &mut Commands, next: &mut NextState<GameState>, mode: GameMode) {
+    commands.insert_resource(mode);
     commands.insert_resource(Match::default());
     commands.insert_resource(TurnNumber::default());
     commands.insert_resource(PlannedOrdersP1::default());
     commands.insert_resource(PlannedOrdersP2::default());
     commands.insert_resource(ActiveSelection::default());
     commands.remove_resource::<MatchResult>();
-    // Unlike `set_if_different`, this also restarts the phase when Player 1 is already planning.
-    next.set(GameState::PlanningP1);
+    // Unlike `set_if_different`, this also restarts a planning phase that is already running.
+    next.set(mode.first_planning_state());
 }
 
 /// Counts from 1.
@@ -136,5 +173,50 @@ impl ActivePlanMut<'_> {
             Team::Amber => &mut self.p2.0,
         };
         Some((team, orders))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The states of one turn, from the first planning phase until the orders resolve.
+    fn turn(mode: GameMode) -> Vec<GameState> {
+        let mut states = vec![mode.first_planning_state()];
+        while let Some(&last) = states.last()
+            && last != GameState::Resolving
+        {
+            let next = match last {
+                GameState::HandoffToP2 => Some(GameState::PlanningP2),
+                state => mode.after_confirm(state),
+            };
+            states.extend(next);
+            assert!(next.is_some() && states.len() < 10, "stuck in {last:?}");
+        }
+        states
+    }
+
+    #[test]
+    fn both_players_plan_in_pass_and_play() {
+        let expected = [
+            GameState::PlanningP1,
+            GameState::HandoffToP2,
+            GameState::PlanningP2,
+            GameState::Resolving,
+        ];
+        assert_eq!(turn(GameMode::PassAndPlay), expected);
+    }
+
+    #[test]
+    fn only_the_human_plans_against_the_ai() {
+        for ai_team in [Team::Cyan, Team::Amber] {
+            let states = turn(GameMode::VsAi(ai_team));
+            assert_eq!(states.len(), 2);
+            assert!(
+                states[0]
+                    .planning_team()
+                    .is_some_and(|team| team != ai_team)
+            );
+        }
     }
 }

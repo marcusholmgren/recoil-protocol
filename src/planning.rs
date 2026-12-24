@@ -6,8 +6,8 @@ use crate::{
     render::{HoveredHex, Picking},
     sim::{ActionOrder, Hex, HexBoard, Mech, MechOrder, Team, TurnOrders, resolver::is_valid_move},
     state::{
-        ActivePlanMut, ActiveSelection, GameState, Match, PlannedOrdersP1, PlannedOrdersP2,
-        TurnNumber, is_planning,
+        ActivePlanMut, ActiveSelection, GameMode, GameState, Match, PlannedOrdersP1,
+        PlannedOrdersP2, TurnNumber, is_planning,
     },
 };
 
@@ -15,7 +15,8 @@ pub struct PlanningPlugin;
 
 impl Plugin for PlanningPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<TurnNumber>()
+        app.init_resource::<GameMode>()
+            .init_resource::<TurnNumber>()
             .init_resource::<PlannedOrdersP1>()
             .init_resource::<PlannedOrdersP2>()
             .init_resource::<ActiveSelection>()

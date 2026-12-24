@@ -7,8 +7,8 @@ use crate::{
     render::{HoveredHex, Picking, ShownMatch, team_color},
     sim::{MechOrder, Team},
     state::{
-        ActivePlan, ActivePlanMut, ActiveSelection, GameState, Match, TurnNumber, is_planning,
-        start_new_match,
+        ActivePlan, ActivePlanMut, ActiveSelection, GameMode, GameState, Match, TurnNumber,
+        is_planning, start_new_match,
     },
 };
 
@@ -78,9 +78,14 @@ fn bar() -> Node {
     }
 }
 
-fn spawn_planning_hud(mut commands: Commands, state: Res<State<GameState>>, turn: Res<TurnNumber>) {
+fn spawn_planning_hud(
+    mut commands: Commands,
+    mode: Res<GameMode>,
+    state: Res<State<GameState>>,
+    turn: Res<TurnNumber>,
+) {
     let state = *state.get();
-    let (Some(team), Some(next_state)) = (state.planning_team(), after_confirm(state)) else {
+    let (Some(team), Some(next_state)) = (state.planning_team(), mode.after_confirm(state)) else {
         return;
     };
 
@@ -171,14 +176,6 @@ fn spawn_tooltip(commands: &mut Commands, state: GameState) {
     ));
 }
 
-fn after_confirm(state: GameState) -> Option<GameState> {
-    match state {
-        GameState::PlanningP1 => Some(GameState::HandoffToP2),
-        GameState::PlanningP2 => Some(GameState::Resolving),
-        _ => None,
-    }
-}
-
 fn update_selected_mech(
     selection: Res<ActiveSelection>,
     current_match: Res<Match>,
@@ -228,6 +225,7 @@ fn clear_selected_orders(
 
 fn click_new_match(
     click: On<Activate>,
+    mode: Res<GameMode>,
     mut commands: Commands,
     mut next: ResMut<NextState<GameState>>,
     mut buttons: Query<(&mut NewMatchButton, &Children)>,
@@ -237,7 +235,7 @@ fn click_new_match(
         return;
     };
     if button.armed {
-        start_new_match(&mut commands, &mut next);
+        start_new_match(&mut commands, &mut next, *mode);
     } else {
         button.armed = true;
         set_child_text(children, &mut texts, CONFIRM_NEW_MATCH);

@@ -22,6 +22,8 @@ recoil-protocol/
 ├── Trunk.toml
 ├── index.html
 ├── AGENTS.md
+├── scripts/
+│   └── build-release.sh     # Release build without local paths in the WASM
 ├── docs/
 │   ├── game-design.md
 │   └── adr/
@@ -32,6 +34,7 @@ recoil-protocol/
     ├── planning.rs          # Board clicks → queued orders during the planning phases
     ├── sim/                 # PURE RUST / HEADLESS SIMULATION (Zero rendering deps)
     │   ├── mod.rs
+    │   ├── ai.rs            # Computer opponent: picks orders by simulating candidates
     │   ├── hex.rs           # Axial hex coordinates (q, r), distance, neighbors, line-of-sight
     │   ├── board.rs         # HexGrid, TileType (Floor, Wall, CrackedWall, Pit, FuelCell)
     │   ├── mech.rs          # MechType (RailStrider, Breacher, Prism), stats, HP, facing
@@ -57,6 +60,7 @@ recoil-protocol/
 2. **Event-Driven Animation:** `sim::resolver::resolve_turn()` must take the current board state + both players' orders, mutate the simulation state deterministically, and return a `Vec<SimEvent>` (e.g., `Moved`, `LaserFired`, `KnockedBack`, `WallCracked`, `Explosion`, `MechDestroyed`). The `render::animator` module consumes these events to animate the `Resolving` phase.
 3. **Strict State Machine (`GameState`):**
 * `MainMenu` → `PlanningP1` → `HandoffToP2` → `PlanningP2` → `Resolving` → (loop to `PlanningP1` or `GameOver`).
+* Against the computer (`GameMode::VsAi`), `HandoffToP2` and the AI's planning phase are skipped; its orders are generated on entering `Resolving`.
 * Input handlers must strictly run only in their matching state using `.run_if(in_state(...))`.
 
 
@@ -156,3 +160,14 @@ cargo check --target wasm32-unknown-unknown
 cargo clippy --all-targets
 
 ```
+
+## 8. Release & Hosting
+
+```bash
+./scripts/build-release.sh   # writes dist/
+```
+
+* **Publish only what this script builds.** Rust embeds source paths such as `/home/<user>/.cargo/...` in the WASM. The script remaps them and fails if any are left in `dist/`; a plain `trunk build --release` does not. The paths cannot go in `.cargo/config.toml`, because it does not expand `$HOME`.
+* **Serve `dist/*.wasm` compressed** (gzip or brotli) and as `application/wasm`: about 5.7 MB gzipped instead of 18.8 MB.
+* **Never set `strip = true`** in `[profile.release]`: it makes `wasm-opt` fail. The `wasm-opt` version is pinned in `Trunk.toml`.
+* **If Trunk times out downloading `wasm-opt`** (it allows 30 seconds for about 108 MB), download that version from the [Binaryen releases](https://github.com/WebAssembly/binaryen/releases) and put its `bin/` directory on `PATH`. Trunk uses it if the version matches.

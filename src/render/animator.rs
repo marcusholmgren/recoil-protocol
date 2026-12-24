@@ -18,9 +18,11 @@ use super::{
 use crate::{
     sim::{
         Hex, HexDir, MatchOutcome, Mech, MechId, MechType, SimEvent, Team, TileType, TurnOrders,
-        resolve_turn,
+        ai::generate_ai_orders, resolve_turn,
     },
-    state::{GameState, Match, MatchResult, PlannedOrdersP1, PlannedOrdersP2, TurnNumber},
+    state::{
+        GameMode, GameState, Match, MatchResult, PlannedOrdersP1, PlannedOrdersP2, TurnNumber,
+    },
 };
 
 const MOVE_SECS: f32 = 0.3;
@@ -378,11 +380,17 @@ impl CameraShake {
 
 fn begin_playback(
     mut commands: Commands,
+    mode: Res<GameMode>,
     mut current_match: ResMut<Match>,
     mut p1: ResMut<PlannedOrdersP1>,
     mut p2: ResMut<PlannedOrdersP2>,
 ) {
     let Match { board, mechs } = &mut *current_match;
+    match mode.ai_team() {
+        Some(Team::Cyan) => p1.0 = generate_ai_orders(board, mechs, Team::Cyan, &p2.0),
+        Some(Team::Amber) => p2.0 = generate_ai_orders(board, mechs, Team::Amber, &p1.0),
+        None => {}
+    }
     let orders = combine_orders(mechs, &p1.0, &p2.0);
     let (events, outcome) = resolve_turn(board, mechs, &orders);
     commands.insert_resource(ResolutionPlayback::new(events, outcome, mechs));
@@ -425,6 +433,7 @@ fn advance_playback(
 
 fn finish_playback(
     mut commands: Commands,
+    mode: Res<GameMode>,
     current_match: Res<Match>,
     playback: Res<ResolutionPlayback>,
     mut shown: ResMut<ShownMatch>,
@@ -437,7 +446,7 @@ fn finish_playback(
     shown.0 = current_match.clone();
     if playback.outcome == MatchOutcome::Ongoing {
         turn.0 += 1;
-        next.set(GameState::PlanningP1);
+        next.set(mode.first_planning_state());
     } else {
         commands.insert_resource(MatchResult(playback.outcome.clone()));
         next.set(GameState::GameOver);

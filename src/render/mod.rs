@@ -49,6 +49,7 @@ impl Plugin for RenderPlugin {
         .add_systems(Startup, spawn_camera)
         // Also covers a rematch, which replaces the whole match.
         .add_systems(OnEnter(GameState::PlanningP1), show_current_match)
+        .add_systems(OnEnter(GameState::PlanningP2), show_current_match)
         .add_systems(Update, update_hovered_hex.in_set(Picking));
     }
 }
