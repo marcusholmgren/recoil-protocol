@@ -140,7 +140,7 @@ fn draw_shot(
 }
 
 /// The line to draw for a traced beam. Where the beam turns, it first touches the wall's edge.
-fn beam_points(start: Hex, dir: HexDir, path: &[Hex]) -> Vec<Vec2> {
+pub fn beam_points(start: Hex, dir: HexDir, path: &[Hex]) -> Vec<Vec2> {
     let mut points = vec![world(start)];
     let mut previous = start;
     let mut dir = dir;

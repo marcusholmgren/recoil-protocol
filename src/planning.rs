@@ -25,8 +25,7 @@ impl Plugin for PlanningPlugin {
             )
             // The next player must not see what the previous one had selected.
             .add_systems(OnExit(GameState::PlanningP1), clear_selection)
-            .add_systems(OnExit(GameState::PlanningP2), clear_selection)
-            .add_systems(OnEnter(GameState::Resolving), log_unresolved_turn);
+            .add_systems(OnExit(GameState::PlanningP2), clear_selection);
     }
 }
 
@@ -140,15 +139,6 @@ pub fn can_order_move(current_match: &Match, mech: &Mech, hex: Hex) -> bool {
 
 fn clear_selection(mut selection: ResMut<ActiveSelection>) {
     selection.mech_id = None;
-}
-
-/// TODO(milestone 5): resolve and animate the turn, clear both plans, advance `TurnNumber`,
-/// then go to `PlanningP1` or `GameOver`.
-fn log_unresolved_turn(turn: Res<TurnNumber>) {
-    info!(
-        "turn {} is ready to resolve (not implemented until milestone 5)",
-        turn.0
-    );
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
-use crate::sim::{HexBoard, Mech, MechId, Team, TurnOrders, mech::starting_mechs};
+use crate::sim::{HexBoard, MatchOutcome, Mech, MechId, Team, TurnOrders, mech::starting_mechs};
 
 /// `MainMenu` → `PlanningP1` → `HandoffToP2` → `PlanningP2` → `Resolving`,
 /// then back to `PlanningP1` or on to `GameOver`.
@@ -16,7 +16,6 @@ pub enum GameState {
     PlanningP2,
     /// Input is locked while the resolved turn plays back.
     Resolving,
-    #[expect(dead_code, reason = "TODO(milestone 5): entered when a match ends")]
     GameOver,
 }
 
@@ -37,7 +36,7 @@ pub fn is_planning(state: Res<State<GameState>>) -> bool {
 }
 
 /// The match in progress. Views read it; only turn resolution may change it.
-#[derive(Resource)]
+#[derive(Resource, Debug, Clone)]
 pub struct Match {
     pub board: HexBoard,
     pub mechs: Vec<Mech>,
@@ -62,6 +61,20 @@ impl Match {
             .iter()
             .filter(move |mech| mech.team == team && mech.is_alive())
     }
+}
+
+/// How the match ended. Present once `GameState::GameOver` is reached.
+#[derive(Resource, Debug)]
+pub struct MatchResult(pub MatchOutcome);
+
+/// Puts everything back to the start of turn 1.
+pub fn reset_match(commands: &mut Commands) {
+    commands.insert_resource(Match::default());
+    commands.insert_resource(TurnNumber::default());
+    commands.insert_resource(PlannedOrdersP1::default());
+    commands.insert_resource(PlannedOrdersP2::default());
+    commands.insert_resource(ActiveSelection::default());
+    commands.remove_resource::<MatchResult>();
 }
 
 /// Counts from 1.

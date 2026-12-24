@@ -5,11 +5,7 @@
 
 mod planning;
 mod render;
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "TODO(milestone 5): the app does not resolve turns yet"
-)]
+#[expect(dead_code, reason = "some simulation helpers are only used by tests")]
 mod sim;
 mod state;
 mod ui;

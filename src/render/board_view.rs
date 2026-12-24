@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::Picking;
+use super::{Picking, ShownMatch, ViewSync};
 use crate::{
     sim::{Hex, TileType},
     state::Match,
@@ -30,7 +30,9 @@ impl Plugin for BoardViewPlugin {
             .add_systems(
                 Update,
                 (
-                    sync_tiles.run_if(resource_changed::<Match>),
+                    sync_tiles
+                        .in_set(ViewSync)
+                        .run_if(resource_changed::<ShownMatch>),
                     draw_hover_outline.after(Picking),
                 ),
             );
@@ -150,12 +152,12 @@ fn spawn_tiles(
 }
 
 fn sync_tiles(
-    current_match: Res<Match>,
+    shown: Res<ShownMatch>,
     bases: Query<(&TileBase, &MeshMaterial2d<ColorMaterial>)>,
     mut cores: Query<(&TileCore, &MeshMaterial2d<ColorMaterial>, &mut Transform)>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    let style_at = |hex| current_match.board.get_tile(hex).map(tile_style);
+    let style_at = |hex| shown.0.board.get_tile(hex).map(tile_style);
 
     for (tile, material) in &bases {
         if let Some(style) = style_at(tile.0)
