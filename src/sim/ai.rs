@@ -39,14 +39,15 @@ pub fn generate_ai_orders(board: &HexBoard, mechs: &[Mech], ai_team: Team) -> Tu
         orders.set(mech.id, MechOrder::hold());
     }
 
-    let mut best_score = score(board, mechs, ai_team, &orders);
+    let mut approaches = Approaches::default();
+    let mut best_score = score(board, mechs, ai_team, &orders, &mut approaches);
     for _ in 0..MAX_ROUNDS {
         let mut improved = false;
         for mech in &own {
             let mut best_order = orders.get(mech.id);
             for candidate in candidates(board, mech) {
                 orders.set(mech.id, candidate);
-                let candidate_score = score(board, mechs, ai_team, &orders);
+                let candidate_score = score(board, mechs, ai_team, &orders, &mut approaches);
                 // Ties keep the earlier candidate, which is the simpler one.
                 if candidate_score > best_score {
                     best_score = candidate_score;
@@ -87,7 +88,13 @@ fn candidates(board: &HexBoard, mech: &Mech) -> Vec<MechOrder> {
 }
 
 /// How good the match looks for `ai_team` after a turn with these orders.
-fn score(board: &HexBoard, mechs: &[Mech], ai_team: Team, orders: &TurnOrders) -> i32 {
+fn score(
+    board: &HexBoard,
+    mechs: &[Mech],
+    ai_team: Team,
+    orders: &TurnOrders,
+    approaches: &mut Approaches,
+) -> i32 {
     let mut board_after = board.clone();
     let mut mechs_after = mechs.to_vec();
     let (_, outcome) = resolve_turn(&mut board_after, &mut mechs_after, orders);
@@ -110,7 +117,12 @@ fn score(board: &HexBoard, mechs: &[Mech], ai_team: Team, orders: &TurnOrders) -
         };
     }
 
-    let approach = distances_to_enemies(&board_after, &mechs_after, ai_team);
+    let enemies: Vec<Hex> = mechs_after
+        .iter()
+        .filter(|m| m.team != ai_team && m.is_alive())
+        .map(|m| m.pos)
+        .collect();
+    let approach = approaches.get(board_after, enemies);
     for mech in living(&mechs_after, ai_team) {
         let to_center = mech.pos.distance(Hex::ZERO);
         let to_enemy = approach.get(&mech.pos).copied().unwrap_or(UNREACHABLE);
@@ -120,17 +132,35 @@ fn score(board: &HexBoard, mechs: &[Mech], ai_team: Team, orders: &TurnOrders) -
     total
 }
 
-/// Steps from each hex to the nearest enemy of `ai_team`, going around pits.
+/// Results of [`distances_to`], which would otherwise take up most of the AI's time. Many
+/// candidates leave the same board and enemy positions behind.
+#[derive(Default)]
+struct Approaches {
+    known: Vec<(HexBoard, Vec<Hex>, BTreeMap<Hex, u32>)>,
+}
+
+impl Approaches {
+    fn get(&mut self, board: HexBoard, enemies: Vec<Hex>) -> &BTreeMap<Hex, u32> {
+        let index = self
+            .known
+            .iter()
+            .position(|(b, e, _)| *e == enemies && *b == board)
+            .unwrap_or_else(|| {
+                let distances = distances_to(&board, &enemies);
+                self.known.push((board, enemies, distances));
+                self.known.len() - 1
+            });
+        &self.known[index].2
+    }
+}
+
+/// Steps from each hex to the nearest of `targets`, going around pits.
 ///
 /// Walls and fuel cells count as several steps. That makes it worthwhile to walk around them
 /// or shoot them away; with straight-line distance, mechs would wait behind a wall forever.
-fn distances_to_enemies(board: &HexBoard, mechs: &[Mech], ai_team: Team) -> BTreeMap<Hex, u32> {
+fn distances_to(board: &HexBoard, targets: &[Hex]) -> BTreeMap<Hex, u32> {
     let mut distances = BTreeMap::new();
-    let mut queue: BTreeSet<(u32, Hex)> = mechs
-        .iter()
-        .filter(|m| m.team != ai_team && m.is_alive())
-        .map(|m| (0, m.pos))
-        .collect();
+    let mut queue: BTreeSet<(u32, Hex)> = targets.iter().map(|&hex| (0, hex)).collect();
 
     // Dijkstra: the first time a hex leaves the queue, its distance is final.
     while let Some((distance, hex)) = queue.pop_first() {

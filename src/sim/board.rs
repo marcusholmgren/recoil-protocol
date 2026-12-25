@@ -25,7 +25,7 @@ impl TileType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HexBoard {
     pub radius: i32,
     tiles: BTreeMap<Hex, TileType>,

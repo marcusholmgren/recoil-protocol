@@ -908,4 +908,187 @@ mod tests {
         assert_eq!((mechs[0].pos, mechs[0].hp), (Hex::ZERO, 5));
         assert_eq!((mechs[1].pos, mechs[1].hp), (Hex::new(1, 0), 5));
     }
+
+    #[test]
+    fn destroying_the_last_mechs_of_both_teams_is_a_draw() {
+        let mut board = HexBoard::new_arena(3);
+        board.set_tile(Hex::ZERO, TileType::FuelCell);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Prism, Hex::new(-1, 0)),
+            mech(2, Team::Amber, MechType::Prism, Hex::new(1, 0)),
+        ];
+        for mech in &mut mechs {
+            mech.hp = 2;
+        }
+
+        let (_, outcome) = resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        assert_eq!((mechs[0].hp, mechs[1].hp), (0, 0));
+        assert_eq!(outcome, MatchOutcome::Draw);
+    }
+
+    #[test]
+    fn knockback_into_a_fuel_cell_sets_it_off() {
+        let mut board = HexBoard::new_arena(3);
+        let cell = Hex::new(1, 0);
+        board.set_tile(cell, TileType::FuelCell);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::RailStrider, Hex::new(-2, 0)),
+            mech(2, Team::Amber, MechType::Breacher, Hex::ZERO),
+        ];
+        mechs[1].hp = 10;
+
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        assert_eq!(board.get_tile(cell), Some(TileType::Floor));
+        // 2 weapon + 1 collision + 2 explosion damage, then blown back the way it came.
+        assert_eq!((mechs[1].hp, mechs[1].pos), (5, Hex::new(-1, 0)));
+    }
+
+    #[test]
+    fn knockback_against_the_arena_edge_hurts_and_stops() {
+        let mut board = HexBoard::new_arena(3);
+        let edge = Hex::new(3, 0);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, Hex::new(2, 0)),
+            mech(2, Team::Amber, MechType::Breacher, edge),
+        ];
+
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+
+        // Even a two-hex push hits the edge only once: 2 weapon + 1 collision damage.
+        assert_eq!((mechs[1].hp, mechs[1].pos), (2, edge));
+    }
+
+    #[test]
+    fn a_mech_destroyed_before_its_turn_does_not_fire() {
+        let mut board = HexBoard::new_arena(3);
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, Hex::ZERO),
+            mech(2, Team::Amber, MechType::Breacher, Hex::new(1, 0)),
+        ];
+        mechs[1].hp = 2;
+        let mut orders = fire(1, HexDir::East);
+        orders.set(MechId(2), MechOrder::fire(HexDir::West));
+
+        let (events, _) = resolve_turn(&mut board, &mut mechs, &orders);
+
+        let shooters: Vec<MechId> = events
+            .iter()
+            .filter_map(|event| match event {
+                SimEvent::BeamFired { shooter, .. } => Some(*shooter),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shooters, [MechId(1)]);
+        assert_eq!(mechs[0].hp, mechs[0].max_hp);
+    }
+
+    /// Fires a Rail-Strider at (0, 0) east into the open, so that it recoils into (-1, 0).
+    fn recoil_into(tile: TileType, others: Vec<Mech>) -> (HexBoard, Vec<Mech>) {
+        let mut board = HexBoard::new_arena(3);
+        board.set_tile(Hex::new(-1, 0), tile);
+        let mut mechs = vec![mech(1, Team::Cyan, MechType::RailStrider, Hex::ZERO)];
+        mechs.extend(others);
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+        (board, mechs)
+    }
+
+    #[test]
+    fn recoil_into_a_pit_destroys_the_shooter() {
+        let (_, mechs) = recoil_into(TileType::Pit, vec![]);
+        assert_eq!((mechs[0].hp, mechs[0].pos), (0, Hex::new(-1, 0)));
+    }
+
+    #[test]
+    fn recoil_into_a_fuel_cell_sets_it_off() {
+        let (board, mechs) = recoil_into(TileType::FuelCell, vec![]);
+        assert_eq!(board.get_tile(Hex::new(-1, 0)), Some(TileType::Floor));
+        // 1 collision + 2 explosion damage, then blown forward.
+        assert_eq!((mechs[0].hp, mechs[0].pos), (1, Hex::new(1, 0)));
+    }
+
+    #[test]
+    fn recoil_into_a_mech_hurts_both() {
+        let behind = Hex::new(-1, 0);
+        let other = mech(2, Team::Cyan, MechType::Breacher, behind);
+        let (_, mechs) = recoil_into(TileType::Floor, vec![other]);
+        assert_eq!((mechs[0].hp, mechs[0].pos), (3, Hex::ZERO));
+        assert_eq!((mechs[1].hp, mechs[1].pos), (4, behind));
+    }
+
+    #[test]
+    fn three_mechs_can_trade_places_in_a_circle() {
+        let mut board = HexBoard::new_arena(3);
+        let corners = [(0, 0), (1, 0), (0, 1)].map(|(q, r)| Hex::new(q, r));
+        let mut mechs: Vec<Mech> = (1..)
+            .zip(corners)
+            .map(|(id, pos)| mech(id, Team::Cyan, MechType::Breacher, pos))
+            .collect();
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(1), MechOrder::move_to(corners[1]));
+        orders.set(MechId(2), MechOrder::move_to(corners[2]));
+        orders.set(MechId(3), MechOrder::move_to(corners[0]));
+
+        resolve_turn(&mut board, &mut mechs, &orders);
+
+        let positions: Vec<Hex> = mechs.iter().map(|m| m.pos).collect();
+        assert_eq!(positions, [corners[1], corners[2], corners[0]]);
+        assert!(mechs.iter().all(|m| m.hp == m.max_hp));
+    }
+
+    #[test]
+    fn bumping_a_mech_that_holds_only_hurts_the_mover() {
+        let mut board = HexBoard::new_arena(3);
+        let (from, to) = (Hex::ZERO, Hex::new(1, 0));
+        let mut mechs = vec![
+            mech(1, Team::Cyan, MechType::Breacher, from),
+            mech(2, Team::Amber, MechType::Breacher, to),
+        ];
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(1), MechOrder::move_to(to));
+
+        resolve_turn(&mut board, &mut mechs, &orders);
+
+        assert_eq!((mechs[0].hp, mechs[0].pos), (4, from));
+        assert_eq!((mechs[1].hp, mechs[1].pos), (5, to));
+    }
+
+    fn prism_path(board: &HexBoard, q: i32, r: i32) -> Vec<(i32, i32)> {
+        trace_beam(board, &[], MechType::Prism, Hex::new(q, r), HexDir::East)
+            .into_iter()
+            .map(|hex| (hex.q, hex.r))
+            .collect()
+    }
+
+    #[test]
+    fn prism_reflects_off_a_cracked_wall_without_damaging_it() {
+        let mut board = HexBoard::new_arena(3);
+        let wall = Hex::new(1, 0);
+        board.set_tile(wall, TileType::CrackedWall);
+        assert_eq!(prism_path(&board, -1, 0), [(0, 0), (0, 1), (0, 2), (0, 3)]);
+
+        let mut mechs = vec![mech(1, Team::Cyan, MechType::Prism, Hex::new(-1, 0))];
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+        assert_eq!(board.get_tile(wall), Some(TileType::CrackedWall));
+    }
+
+    #[test]
+    fn a_reflected_prism_beam_sets_off_fuel_cells() {
+        let mut board = HexBoard::new_arena(3);
+        let cell = Hex::new(0, 2);
+        board.set_tile(Hex::new(1, 0), TileType::Wall);
+        board.set_tile(cell, TileType::FuelCell);
+        assert_eq!(prism_path(&board, -1, 0), [(0, 0), (0, 1), (0, 2)]);
+
+        let mut mechs = vec![mech(1, Team::Cyan, MechType::Prism, Hex::new(-1, 0))];
+        resolve_turn(&mut board, &mut mechs, &fire(1, HexDir::East));
+        assert_eq!(board.get_tile(cell), Some(TileType::Floor));
+    }
+
+    #[test]
+    fn prism_does_not_reflect_off_the_arena_edge() {
+        let board = HexBoard::new_arena(3);
+        assert_eq!(prism_path(&board, 1, 0), [(2, 0), (3, 0)]);
+    }
 }

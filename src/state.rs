@@ -111,6 +111,7 @@ pub fn start_new_match(commands: &mut Commands, next: &mut NextState<GameState>,
     commands.insert_resource(PlannedOrdersP1::default());
     commands.insert_resource(PlannedOrdersP2::default());
     commands.insert_resource(ActiveSelection::default());
+    commands.insert_resource(PlanningActionMode::default());
     commands.remove_resource::<MatchResult>();
     // Unlike `set_if_different`, this also restarts a planning phase that is already running.
     next.set(mode.first_planning_state());
@@ -187,6 +188,7 @@ impl ActivePlanMut<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::{HexDir, MechOrder};
 
     /// The states of one turn, from the first planning phase until the orders resolve.
     fn turn(mode: GameMode) -> Vec<GameState> {
@@ -213,6 +215,40 @@ mod tests {
             GameState::Resolving,
         ];
         assert_eq!(turn(GameMode::PassAndPlay), expected);
+    }
+
+    #[test]
+    fn a_new_match_forgets_the_previous_one() {
+        let mut world = World::new();
+        let mut finished = Match::default();
+        finished.mechs.clear();
+        let mut orders = TurnOrders::default();
+        orders.set(MechId(0), MechOrder::fire(HexDir::East));
+        world.insert_resource(finished);
+        world.insert_resource(TurnNumber(7));
+        world.insert_resource(PlannedOrdersP1(orders.clone()));
+        world.insert_resource(PlannedOrdersP2(orders));
+        world.insert_resource(ActiveSelection {
+            mech_id: Some(MechId(0)),
+        });
+        world.insert_resource(PlanningActionMode::Aim);
+        world.insert_resource(MatchResult(MatchOutcome::Draw));
+
+        let mode = GameMode::VsAi(Team::Amber);
+        start_new_match(&mut world.commands(), &mut NextState::default(), mode);
+        world.flush();
+
+        assert_eq!(*world.resource::<GameMode>(), mode);
+        assert_eq!(world.resource::<Match>().mechs, starting_mechs());
+        assert_eq!(world.resource::<TurnNumber>().0, 1);
+        assert!(world.resource::<PlannedOrdersP1>().0.orders.is_empty());
+        assert!(world.resource::<PlannedOrdersP2>().0.orders.is_empty());
+        assert_eq!(world.resource::<ActiveSelection>().mech_id, None);
+        assert_eq!(
+            *world.resource::<PlanningActionMode>(),
+            PlanningActionMode::Move
+        );
+        assert!(!world.contains_resource::<MatchResult>());
     }
 
     #[test]
