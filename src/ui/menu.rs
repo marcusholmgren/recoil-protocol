@@ -6,7 +6,7 @@ use super::{MUTED_COLOR, TEXT_COLOR, button, full_screen, label};
 use crate::{
     render::team_color,
     sim::{MatchOutcome, Team},
-    state::{GameMode, GameState, MatchResult, TurnNumber, start_new_match},
+    state::{GameMode, GameState, MatchResult, MatchSeed, TurnNumber, start_new_match},
 };
 
 /// Lets the board show through.
@@ -33,9 +33,10 @@ fn spawn_menu(mut commands: Commands) {
             ] {
                 menu.spawn(button(text)).observe(
                     move |_: On<Activate>,
+                          time: Res<Time<Real>>,
                           mut commands: Commands,
                           mut next: ResMut<NextState<GameState>>| {
-                        start_new_match(&mut commands, &mut next, mode);
+                        start_new_match(&mut commands, &mut next, mode, MatchSeed::fresh(&time));
                     },
                 );
             }
@@ -63,9 +64,19 @@ fn spawn_game_over(
             menu.spawn(button("New Match")).observe(
                 |_: On<Activate>,
                  mode: Res<GameMode>,
+                 time: Res<Time<Real>>,
                  mut commands: Commands,
                  mut next: ResMut<NextState<GameState>>| {
-                    start_new_match(&mut commands, &mut next, *mode);
+                    start_new_match(&mut commands, &mut next, *mode, MatchSeed::fresh(&time));
+                },
+            );
+            menu.spawn(button("Same Map")).observe(
+                |_: On<Activate>,
+                 mode: Res<GameMode>,
+                 seed: Res<MatchSeed>,
+                 mut commands: Commands,
+                 mut next: ResMut<NextState<GameState>>| {
+                    start_new_match(&mut commands, &mut next, *mode, *seed);
                 },
             );
             menu.spawn(button("Main Menu")).observe(

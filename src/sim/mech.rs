@@ -80,7 +80,7 @@ impl Mech {
     }
 }
 
-/// Starting line-up for [`HexBoard::default_map`](crate::sim::HexBoard::default_map):
+/// Starting line-up on every map. Map generation keeps these hexes and their neighbors clear:
 /// Cyan on the west corner, Amber mirrored through the center.
 pub fn starting_mechs() -> Vec<Mech> {
     let squad = [

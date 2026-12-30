@@ -2,7 +2,11 @@
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
-use crate::sim::{HexBoard, MatchOutcome, Mech, MechId, Team, TurnOrders, mech::starting_mechs};
+use crate::sim::{
+    HexBoard, MatchOutcome, Mech, MechId, Team, TurnOrders,
+    board::{ARENA_RADIUS, DEFAULT_SEED},
+    mech::starting_mechs,
+};
 
 /// `MainMenu` → `PlanningP1` → `HandoffToP2` → `PlanningP2` → `Resolving`,
 /// then back to `PlanningP1` or on to `GameOver`.
@@ -80,14 +84,18 @@ pub struct Match {
 
 impl Default for Match {
     fn default() -> Self {
-        Self {
-            board: HexBoard::default_map(),
-            mechs: starting_mechs(),
-        }
+        Self::from_seed(MatchSeed::default())
     }
 }
 
 impl Match {
+    pub fn from_seed(seed: MatchSeed) -> Self {
+        Self {
+            board: HexBoard::generate_map(ARENA_RADIUS, seed.0),
+            mechs: starting_mechs(),
+        }
+    }
+
     pub fn mech(&self, id: MechId) -> Option<&Mech> {
         self.mechs.iter().find(|mech| mech.id == id)
     }
@@ -99,14 +107,38 @@ impl Match {
     }
 }
 
+/// Decides the map of the match in progress. The same seed always gives the same map.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MatchSeed(pub u64);
+
+impl Default for MatchSeed {
+    fn default() -> Self {
+        Self(DEFAULT_SEED)
+    }
+}
+
+impl MatchSeed {
+    /// A seed for a new map. The moment the player clicks is random enough, and unlike the
+    /// system clock it also works in the browser.
+    pub fn fresh(time: &Time<Real>) -> Self {
+        Self(time.elapsed().as_nanos() as u64)
+    }
+}
+
 /// How the match ended. Present once `GameState::GameOver` is reached.
 #[derive(Resource, Debug)]
 pub struct MatchResult(pub MatchOutcome);
 
 /// Puts everything back to the start of turn 1 and begins planning.
-pub fn start_new_match(commands: &mut Commands, next: &mut NextState<GameState>, mode: GameMode) {
+pub fn start_new_match(
+    commands: &mut Commands,
+    next: &mut NextState<GameState>,
+    mode: GameMode,
+    seed: MatchSeed,
+) {
     commands.insert_resource(mode);
-    commands.insert_resource(Match::default());
+    commands.insert_resource(seed);
+    commands.insert_resource(Match::from_seed(seed));
     commands.insert_resource(TurnNumber::default());
     commands.insert_resource(PlannedOrdersP1::default());
     commands.insert_resource(PlannedOrdersP2::default());
@@ -235,10 +267,14 @@ mod tests {
         world.insert_resource(MatchResult(MatchOutcome::Draw));
 
         let mode = GameMode::VsAi(Team::Amber);
-        start_new_match(&mut world.commands(), &mut NextState::default(), mode);
+        let seed = MatchSeed(42);
+        start_new_match(&mut world.commands(), &mut NextState::default(), mode, seed);
         world.flush();
 
         assert_eq!(*world.resource::<GameMode>(), mode);
+        assert_eq!(*world.resource::<MatchSeed>(), seed);
+        let expected_board = HexBoard::generate_map(ARENA_RADIUS, 42);
+        assert_eq!(world.resource::<Match>().board, expected_board);
         assert_eq!(world.resource::<Match>().mechs, starting_mechs());
         assert_eq!(world.resource::<TurnNumber>().0, 1);
         assert!(world.resource::<PlannedOrdersP1>().0.orders.is_empty());

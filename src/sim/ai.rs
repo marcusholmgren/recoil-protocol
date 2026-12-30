@@ -191,6 +191,7 @@ fn living(mechs: &[Mech], team: Team) -> impl Iterator<Item = &Mech> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::board::ARENA_RADIUS;
     use crate::sim::mech::{MechId, MechType, starting_mechs};
 
     fn mech(id: u32, team: Team, mech_type: MechType, q: i32, r: i32) -> Mech {
@@ -313,8 +314,8 @@ mod tests {
         };
 
         let mut turns = Vec::new();
-        for _ in 0..10 {
-            let mut board = HexBoard::default_map();
+        for map in 0..10 {
+            let mut board = HexBoard::generate_map(ARENA_RADIUS, map);
             let mut mechs = starting_mechs();
             let mut turn = 0;
             let outcome = loop {
@@ -331,7 +332,11 @@ mod tests {
                     break outcome;
                 }
             };
-            assert_eq!(outcome, MatchOutcome::Winner(Team::Amber), "turn {turn}");
+            assert_eq!(
+                outcome,
+                MatchOutcome::Winner(Team::Amber),
+                "map {map}, turn {turn}"
+            );
             turns.push(turn);
         }
         println!("turns to win: {turns:?}");
@@ -347,7 +352,7 @@ mod tests {
         };
 
         for start in 0..20 {
-            let mut board = HexBoard::default_map();
+            let mut board = HexBoard::generate_map(ARENA_RADIUS, start);
             let mut mechs = starting_mechs();
             // Cyan wanders for a while, more in later rounds, and then holds still.
             for turn in 0..60 {

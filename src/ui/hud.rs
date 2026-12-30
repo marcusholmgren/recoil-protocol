@@ -8,8 +8,8 @@ use crate::{
     render::{HoveredHex, Picking, ShownMatch, team_color},
     sim::{ActionOrder, MechOrder, Team},
     state::{
-        ActivePlan, ActivePlanMut, ActiveSelection, GameMode, GameState, Match, PlanningActionMode,
-        TurnNumber, is_planning, start_new_match,
+        ActivePlan, ActivePlanMut, ActiveSelection, GameMode, GameState, Match, MatchSeed,
+        PlanningActionMode, TurnNumber, is_planning, start_new_match,
     },
 };
 
@@ -283,6 +283,7 @@ fn click_clear(
 fn click_new_match(
     click: On<Activate>,
     mode: Res<GameMode>,
+    time: Res<Time<Real>>,
     mut commands: Commands,
     mut next: ResMut<NextState<GameState>>,
     mut buttons: Query<(&mut NewMatchButton, &Children)>,
@@ -292,7 +293,7 @@ fn click_new_match(
         return;
     };
     if button.armed.is_some() {
-        start_new_match(&mut commands, &mut next, *mode);
+        start_new_match(&mut commands, &mut next, *mode, MatchSeed::fresh(&time));
     } else {
         button.armed = Some(RESTART_TIMEOUT);
         set_child_text(children, &mut texts, CONFIRM_NEW_MATCH);

@@ -16,7 +16,7 @@ use crate::{
     planning::PlanningPlugin,
     render::RenderPlugin,
     sim::SimPlugin,
-    state::{GameState, Match},
+    state::{GameState, Match, MatchSeed},
     ui::UiPlugin,
 };
 
@@ -37,6 +37,7 @@ fn main() -> AppExit {
             ..default()
         }))
         .init_state::<GameState>()
+        .init_resource::<MatchSeed>()
         .init_resource::<Match>()
         .add_plugins((SimPlugin, PlanningPlugin, RenderPlugin, UiPlugin))
         .run()

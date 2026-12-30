@@ -17,6 +17,8 @@ Command a squad of 3 mechs on a hexagonal arena, 9 hexes across, where **both si
 
 ## Rules at a Glance
 
+Every match gets a new, randomly generated map. It is mirrored through the center so both sides have the same terrain, and the rim and the hexes around the starting positions are always open. **Same Map** on the game-over screen replays the last one.
+
 Each turn has two phases: **Secret Planning** and **Resolution**.
 
 1. **Movement:** All mechs move at the same time, up to one hex each. Moving into a pit destroys the mech. If two mechs target the same hex or try to swap places, both stay put and take `1` collision damage (cascading to any mech blocked behind them).
